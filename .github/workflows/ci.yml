@@ -13,6 +13,9 @@ on:
       source:
         description: Exact checked out source revision of that OCI
         value: ${{ jobs.oci-merge.outputs.source }}
+      rollback:
+        description: Previous release image both architectures were tested against
+        value: ${{ jobs.oci-merge.outputs.rollback }}
 
 permissions:
   contents: read
@@ -67,6 +70,7 @@ jobs:
     outputs:
       digest: ${{ steps.artifact.outputs.digest }}
       source: ${{ steps.artifact.outputs.source }}
+      rollback: ${{ steps.artifact.outputs.rollback }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,6 +97,7 @@ jobs:
     outputs:
       digest: ${{ steps.artifact.outputs.digest }}
       source: ${{ steps.artifact.outputs.source }}
+      rollback: ${{ steps.artifact.outputs.rollback }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -118,6 +123,7 @@ jobs:
     outputs:
       digest: ${{ steps.merge.outputs.digest }}
       source: ${{ steps.merge.outputs.source }}
+      rollback: ${{ steps.merge.outputs.rollback }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -138,8 +144,13 @@ jobs:
           ARM64_DIGEST: ${{ needs.imagen-arm64.outputs.digest }}
           AMD64_SOURCE: ${{ needs.imagen.outputs.source }}
           ARM64_SOURCE: ${{ needs.imagen-arm64.outputs.source }}
+          SECRETDROP_ROLLBACK_IMAGE: ${{ needs.imagen.outputs.rollback }}
+          ARM64_ROLLBACK_IMAGE: ${{ needs.imagen-arm64.outputs.rollback }}
         run: |
           test "$AMD64_SOURCE" = "$ARM64_SOURCE"
+          # Both architectures must have been tested against the same previous release.
+          [[ -n "$SECRETDROP_ROLLBACK_IMAGE" && "$SECRETDROP_ROLLBACK_IMAGE" == "$ARM64_ROLLBACK_IMAGE" ]]
+          echo "rollback=$SECRETDROP_ROLLBACK_IMAGE" >> "$GITHUB_OUTPUT"
           sudo apt-get update -qq
           sudo apt-get install --no-install-recommends -y skopeo
           tar -C "$RUNNER_TEMP/amd64" -xf "$RUNNER_TEMP/amd64/secretdrop-oci-amd64.tar"
@@ -181,6 +192,7 @@ jobs:
         env:
           DIGEST: ${{ needs.oci-merge.outputs.digest }}
           SOURCE: ${{ needs.oci-merge.outputs.source }}
+          SECRETDROP_ROLLBACK_IMAGE: ${{ needs.oci-merge.outputs.rollback }}
         run: |
           sudo apt-get update -qq
           sudo apt-get install --no-install-recommends -y skopeo

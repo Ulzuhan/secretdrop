@@ -12,20 +12,24 @@ outputs:
   source:
     description: Exact checked out source revision
     value: ${{ steps.source.outputs.sha }}
+  rollback:
+    description: Previous release image, resolved and verified once for this build
+    value: ${{ steps.rollback.outputs.image }}
 runs:
   using: composite
   steps:
     - id: source
       shell: bash
       run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-    - name: Verify the reviewed exact rollback release
+    - name: Resolve and verify the previous release
       id: rollback
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        image=$(python3 scripts/rollback-baseline.py verify)
-        echo "image=$image" >> "$GITHUB_OUTPUT"
+        previous=$(python3 scripts/rollback-baseline.py verify --json)
+        python3 -c 'import json, sys; d = json.loads(sys.argv[1]); print("image=" + d["image"]); print("version=" + d["version"])' "$previous" >> "$GITHUB_OUTPUT"
+        python3 -c 'import json, sys; print("SECRETDROP_ROLLBACK_IMAGE=" + json.loads(sys.argv[1])["image"])' "$previous" >> "$GITHUB_ENV"
     - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
     - id: build
       uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -102,10 +106,12 @@ runs:
         SECRETDROP_COMPAT_GO="env SECRETDROP_TEST_IMAGE=$SECRETDROP_TEST_IMAGE bash scripts/lanzar-imagen.sh" \
           SECRETDROP_TEST_IMAGE=ghcr.io/ulzuhan/secretdrop:0.7.3@sha256:4103ac55664ce49d81bf7b38c6cccbee47d06f7e339ed477398c4be1b7065e2d \
           bash scripts/test-compatibilidad.sh
-    - name: Reviewed Go rollback release against the gated native image
+    - name: Previous Go release against the gated native image
       shell: bash
       env:
         SECRETDROP_TEST_ARCH: ${{ inputs.arch }}
+        SECRETDROP_ROLLBACK_IMAGE: ${{ steps.rollback.outputs.image }}
+        SECRETDROP_ROLLBACK_VERSION: ${{ steps.rollback.outputs.version }}
       run: bash scripts/test-rollback-imagen.sh
     - name: Runtime is uid 10001 and has no Node
       shell: bash
