@@ -1,8 +1,0 @@
-{
-  "version": "0.9.3",
-  "digest": "sha256:e19ba37223a8cd340a40316b3f56ee7cb0bd546c7b6e9c4536e6a1f0a4e0169b",
-  "source": "9fd3ed70ebd52acf2e12fdb83634aa35b51a5502",
-  "run": 45533242612,
-  "attempt": 1,
-  "store_contract": "secretdrop-meta-v1"
-}
