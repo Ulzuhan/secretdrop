@@ -33,6 +33,10 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/secretdrop ./cmd/s
 FROM alpine:3.24 AS runtime
 ENV HOSTNAME=0.0.0.0 PORT=3461 SECRETDROP_STORE_DIR=/data
 # Preserve uid 10001: existing persistent volumes belong to this identity.
+# apk upgrade picks up Alpine fixes published after the base (busybox
+# 1.37.0-r32 and OpenSSL 3.5.10-r0 arrived this way). It only works if this
+# layer is not reused from cache: the CI action always rebuilds the runtime
+# stage (no-cache-filters: runtime).
 RUN apk -U upgrade --no-cache \
  && addgroup -S -g 10001 secretdrop && adduser -S -u 10001 -G secretdrop secretdrop \
  && mkdir /data && chown secretdrop:secretdrop /data
