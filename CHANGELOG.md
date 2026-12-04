@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.5 — 2026-12-04
+
+- Rebuild the runtime on the Alpine fixes for busybox (CVE-2026-140044) and OpenSSL (CVE-2026-107494, CVE-2026-124709); 0.9.4 carries the affected packages. CI now always rebuilds the runtime stage without cache, so `apk upgrade` is never reused from an older layer.
+- Build the frontend with Node 26 and refresh compatible build/test dependencies (Vite 8.4.1, `@vitejs/plugin-react` 6.3.1, Playwright 1.65.2, PostCSS and js-yaml overrides).
+- Test every candidate against the previous published release, resolved from the tags and its signed publication run. `release/deploy.json` declares the CD lane.
+
+No Go source, storage-format, API, runtime-configuration or data migration change.
+
 ## 0.9.2 — 2026-10-04
 
 - Publish only from version tags, promoting the exact OCI artifact that passed functional, browser, image, rollback and vulnerability checks.
