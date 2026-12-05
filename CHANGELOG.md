@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.6 — 2026-12-06
+
+- The KaiCorp app switcher and the footer list TripPanel (`trippanel.kaicorplabs.com`), after LinkUp, as the KaiCorp Labs home page does. Signed in, the switcher link carries `/?sso=1` like the other tools.
+- `scripts/test-navegador.mjs` checks both links on the public page.
+- Released by hand because the change reaches the image, which the automatic release counts as human. `release/deploy.json` stays `auto`.
+
+No Go source, storage-format, API, runtime-configuration or data migration change.
+
 ## 0.9.5 — 2026-12-04
 
 - Rebuild the runtime on the Alpine fixes for busybox (CVE-2026-140044) and OpenSSL (CVE-2026-107494, CVE-2026-124709); 0.9.4 carries the affected packages. CI now always rebuilds the runtime stage without cache, so `apk upgrade` is never reused from an older layer.
