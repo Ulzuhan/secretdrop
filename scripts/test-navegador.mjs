@@ -129,6 +129,10 @@ try {
   // siempre apagada sin que fallara nada. Sólo se ve renderizando de verdad.
   check("  y el pie enlaza a los otros servicios",
     await pagina.locator('footer a[href="https://link.kaicorplabs.com"]').count() > 0, true);
+  check("  TripPanel incluido, en el selector",
+    await pagina.locator('#kc-app-switcher a[href="https://trippanel.kaicorplabs.com"]').count(), 1);
+  check("  y en el pie",
+    await pagina.locator('footer a[href="https://trippanel.kaicorplabs.com"]').count(), 1);
 
   // Que el CSS llegue con un 200 no dice nada: sin PostCSS, vite emite el CSS
   // fuente sin una sola utilidad generada y la respuesta sigue siendo un 200
