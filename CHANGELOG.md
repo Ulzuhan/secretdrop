@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.7 — 2026-12-08
+
+Dependency updates that Renovate merged after CI passed. No change to
+SecretDrop's own code, metadata format (`secretdrop-meta-v1`), API, sessions or runtime
+configuration. `release/deploy.json` is `auto`.
+
+- Update menores y parches de Actions (#36)
+- Lock file maintenance (#37)
+
 ## 0.9.6 — 2026-12-06
 
 - The KaiCorp app switcher and the footer list TripPanel (`trippanel.kaicorplabs.com`), after LinkUp, as the KaiCorp Labs home page does. Signed in, the switcher link carries `/?sso=1` like the other tools.
