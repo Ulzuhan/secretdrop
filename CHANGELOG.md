@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.8 — 2026-12-14
+
+- Use the shared KaiCorp app switcher in four languages. Opening it preserves
+  drafts and the missing-key guard on one-time links.
+
 ## 0.9.7 — 2026-12-08
 
 Dependency updates that Renovate merged after CI passed. No change to

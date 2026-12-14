@@ -1,7 +1,6 @@
+import { ToolHeader, SignIn } from "./suite/ToolHeader";
 import { AccountMenu } from "./components/account-menu";
 import { Footer } from "./components/footer";
-import { Header } from "./components/header";
-import { ThemeToggle } from "./components/theme-toggle";
 import type { AppContext } from "./lib/context";
 import { Landing } from "./screens/landing";
 import { NotFound } from "./screens/not-found";
@@ -14,16 +13,13 @@ export function App({ ctx }: { ctx: AppContext }) {
   return (
     <>
       <Backdrop />
-      <Header showSwitcher={ctx.footerLinks} signedIn={signedIn}>
+      <ToolHeader current="secretdrop" showSwitcher={ctx.footerLinks} signedIn={signedIn}>
         {ctx.page === "tool" && ctx.email ? (
           <AccountMenu email={ctx.email} accountUrl={ctx.accountUrl} />
         ) : ctx.page === "landing" ? (
-          <a href="/api/auth/login" className="btn btn-secondary btn-sm">
-            Sign in
-          </a>
+          <SignIn />
         ) : null}
-        <ThemeToggle />
-      </Header>
+      </ToolHeader>
       {ctx.page === "viewer" ? (
         <Viewer />
       ) : ctx.page === "notfound" ? (

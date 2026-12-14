@@ -403,7 +403,7 @@ func (s *Server) documentoConEstado(w http.ResponseWriter, r *http.Request, esta
 // html/template y no concatenación: escapa por contexto, así que ni una
 // variable de entorno rara ni un id pueden salirse de su atributo.
 var plantilla = template.Must(template.New("doc").Parse(
-	`<!doctype html><html lang="en"><head>
+	`<!doctype html><html lang="en" data-kc-host="secretdrop"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
