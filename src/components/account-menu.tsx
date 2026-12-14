@@ -1,3 +1,4 @@
+import { useNavigation } from "../suite/ToolHeader";
 import { useEffect, useId, useRef, useState } from "react";
 import { signOut } from "../lib/api";
 import { Icon } from "../ui/icons";
@@ -8,6 +9,7 @@ import { Icon } from "../ui/icons";
  * nada. El `next` que contesta el servidor es su pantalla de cierre.
  */
 export function AccountMenu({ email, accountUrl }: { email: string; accountUrl: string | null }) {
+  const { labels } = useNavigation();
   const [open, setOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -62,7 +64,7 @@ export function AccountMenu({ email, accountUrl }: { email: string; accountUrl: 
       <button
         type="button"
         className="account-trigger"
-        aria-label="Account menu"
+        aria-label={labels.menu}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
@@ -95,18 +97,18 @@ export function AccountMenu({ email, accountUrl }: { email: string; accountUrl: 
                 <rect x="10" y="16" width="4" height="4" rx="1" />
                 <rect x="16" y="16" width="4" height="4" rx="1" />
               </svg>
-              Your tools
+              {labels.tools}
             </a>
           )}
           {accountUrl && (
             <a role="menuitem" href={accountUrl} target="_blank" rel="noreferrer" className="menu-item">
               <Icon name="external" size={16} />
-              Manage your account
+              {labels.account}
             </a>
           )}
           <button type="button" role="menuitem" className="menu-item" onClick={leave} disabled={leaving}>
             <Icon name="logout" size={16} />
-            {leaving ? "Signing out…" : "Sign out"}
+            {leaving ? labels.signingOut : labels.signOut}
           </button>
         </div>
       )}
