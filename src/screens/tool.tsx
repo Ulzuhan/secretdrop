@@ -1,22 +1,28 @@
-import { useCallback, useEffect, useState } from "react";
-import { Assurances } from "../components/assurances";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useI18n } from "../lib/i18n";
+import type { Message } from "../lib/messages";
 import { Composer } from "../components/composer";
 import { ShareResult, type ShareableSecret } from "../components/share-result";
 import { Vault } from "../components/vault";
-import { createSecret, listSecrets, type SecretSummary } from "../lib/api";
+import { ApiError, createSecret, listSecrets, type SecretSummary } from "../lib/api";
 import { encryptSecret, generateKey } from "../lib/crypto";
 import { Icon } from "../ui/icons";
+
+const errors: Partial<Record<number, Message>> = {
+  401: "session", 413: "limit", 429: "rate", 507: "full",
+};
 
 /**
  * La herramienta: crear un secreto y ver los que siguen vivos. Todo el
  * cifrado ocurre aquí, en `createOne`, antes de que salga una sola petición.
  */
 export function Tool() {
+  const { t } = useI18n();
   const [secret, setSecret] = useState("");
   const [ttl, setTtl] = useState(24);
   const [views, setViews] = useState(1);
   const [encrypting, setEncrypting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | null>(null);
   const [result, setResult] = useState<ShareableSecret | null>(null);
   const vault = useVault();
 
@@ -24,7 +30,6 @@ export function Tool() {
     if (!secret.trim() || encrypting) return;
     setEncrypting(true);
     setError(null);
-    const started = performance.now();
     try {
       // 1. Una clave de 256 bits, sólo en este navegador.
       const key = generateKey();
@@ -32,10 +37,6 @@ export function Tool() {
       const { ciphertext, iv } = await encryptSecret(secret, key);
       // 3. Al servidor van criptograma e IV. La clave, jamás.
       const created = await createSecret({ ciphertext, iv, ttlHours: ttl, maxViews: views });
-      // El teatro del cifrado dura 650 ms; si el servidor contesta antes, se
-      // espera a que termine para que la pantalla no salte a medias.
-      const remaining = 700 - (performance.now() - started);
-      if (remaining > 0) await new Promise((r) => setTimeout(r, remaining));
       // 4. El enlace: la clave viaja en el fragmento, que el navegador no envía.
       setResult({
         id: created.id,
@@ -46,69 +47,41 @@ export function Tool() {
       setSecret("");
       void vault.refresh(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create the secret");
+      const status = err instanceof ApiError ? err.status : 0;
+      setError(errors[status] ?? "createFailed");
     } finally {
       setEncrypting(false);
     }
   }, [secret, ttl, views, encrypting, vault]);
 
   const reset = () => {
+    requestAnimationFrame(() => document.getElementById("secret")?.focus());
     setResult(null);
     setError(null);
     setSecret("");
   };
 
-  const live = vault.items?.length ?? 0;
-  const unopened = vault.items?.filter((s) => s.viewCount === 0).length ?? 0;
-
   return (
     <main className="container workspace">
       <div className="workspace-head">
         <div>
-          <p className="eyebrow rise" style={{ "--i": 0 } as React.CSSProperties}>
-            Workspace
-          </p>
-          <h1 className="display workspace-title rise" style={{ "--i": 1 } as React.CSSProperties}>
-            Drop a secret. <em>Once.</em>
-          </h1>
+          <h1>{t("tool")}</h1>
+          <p>{t("subtitle")}</p>
         </div>
-        {vault.items && live > 0 && (
-          <div className="workspace-stats rise" style={{ "--i": 2 } as React.CSSProperties}>
-            <span className="pill">
-              <Icon name="flame" />
-              {live} live
-            </span>
-            <span className="pill pill-mint pill-dot">{unopened} unopened</span>
-          </div>
-        )}
+        <span className="cipher"><Icon name="lock" size={16} />AES-256-GCM</span>
       </div>
 
-      <div className="workspace-grid">
-        {result ? (
-          <ShareResult secret={result} onReset={reset} />
-        ) : (
-          <div className="rise" style={{ "--i": 2 } as React.CSSProperties}>
-            <Composer
-              secret={secret}
-              ttl={ttl}
-              views={views}
-              encrypting={encrypting}
-              error={error}
-              onSecret={setSecret}
-              onTtl={setTtl}
-              onViews={setViews}
-              onSubmit={() => void createOne()}
-            />
-          </div>
-        )}
-        <div className="rise" style={{ "--i": 3 } as React.CSSProperties}>
-          <Vault items={vault.items} error={vault.error} refreshing={vault.refreshing} onRefresh={() => void vault.refresh()} />
-        </div>
-      </div>
+      {result ? (
+        <ShareResult secret={result} onReset={reset} />
+      ) : (
+        <Composer
+          secret={secret} ttl={ttl} views={views} encrypting={encrypting} error={error}
+          onSecret={value => { setSecret(value); setError(null); }} onTtl={setTtl} onViews={setViews}
+          onSubmit={() => void createOne()}
+        />
+      )}
 
-      <div className="rise" style={{ "--i": 4 } as React.CSSProperties}>
-        <Assurances />
-      </div>
+      <Vault items={vault.items} error={vault.error} refreshing={vault.refreshing} onRefresh={() => void vault.refresh()} />
     </main>
   );
 }
@@ -119,16 +92,21 @@ function useVault() {
   const [error, setError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
+  // Un sondeo anterior no debe reemplazar la lista tras una creación.
+  const version = useRef(0);
   const refresh = useCallback(async (silent = false) => {
+    const current = ++version.current;
     if (!silent) setRefreshing(true);
     try {
-      setItems(await listSecrets());
+      const next = await listSecrets();
+      if (current !== version.current) return;
+      setItems(next);
       setError(false);
     } catch {
       // Se conserva la última lista buena; el siguiente sondeo lo reintenta.
-      setError(true);
+      if (current === version.current) setError(true);
     } finally {
-      if (!silent) setRefreshing(false);
+      if (current === version.current) setRefreshing(false);
     }
   }, []);
 

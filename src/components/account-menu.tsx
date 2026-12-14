@@ -30,7 +30,9 @@ export function AccountMenu({ email, accountUrl }: { email: string; accountUrl: 
       if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      box.current?.querySelector<HTMLButtonElement>(".account-trigger")?.focus();
     };
     document.addEventListener("pointerdown", outside);
     document.addEventListener("keydown", key);
@@ -64,21 +66,19 @@ export function AccountMenu({ email, accountUrl }: { email: string; accountUrl: 
       <button
         type="button"
         className="account-trigger"
-        aria-label={labels.menu}
+        aria-label={handle + " · " + labels.menu}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={menuId}
         onClick={() => setOpen((v) => !v)}
       >
-        <span className="avatar" aria-hidden="true">
-          {handle.slice(0, 1).toUpperCase()}
-        </span>
+        <span className="avatar" aria-hidden="true" data-initial={handle.slice(0, 1).toUpperCase()} />
         <span className="account-name">{handle}</span>
         <Icon name="chevron" size={14} className="account-chevron" />
       </button>
 
       {open && (
-        <div role="menu" id={menuId} className="menu" onKeyDown={onMenuKey}>
+        <div role="menu" aria-label={labels.menu} id={menuId} className="menu" onKeyDown={onMenuKey}>
           <div className="menu-identity">
             <strong>{handle}</strong>
             <span title={email}>{email}</span>

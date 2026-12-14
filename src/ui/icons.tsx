@@ -5,6 +5,8 @@ import type { SVGProps } from "react";
  * y una biblioteca entera por veinte trazos no se justifica.
  */
 const PATHS = {
+  sliders: "M3 6h8m4 0h6M3 12h2m4 0h12M3 18h11m4 0h3M13 4v4M7 10v4M16 16v4",
+  plus: "M4 12h16M12 4v16",
   lock: "M7 11V8a5 5 0 0 1 10 0v3M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1Zm6 4v2",
   unlock: "M7 11V8a5 5 0 0 1 9.6-2M6 11h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1Zm6 4v2",
   flame: "M12 3c.6 3.2 2.3 4.7 4 6.6a6 6 0 1 1-9.4 6.9C7.4 14.6 9 13 9 11c1.6.9 2.2 2.2 2 3.7C13 13 13.3 9.5 12 3Z",

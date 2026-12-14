@@ -1,20 +1,26 @@
 /** Formatos de tiempo para humanos. Puros, para poder probarlos sin DOM. */
 
+import { translate, type Locale } from "./messages";
+
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
 /** Cuánto queda hasta `until`: «3d 2h», «5h 12m», «8m», «under a minute», «expired». */
-export function formatRemaining(until: number, now = Date.now()): string {
+export function formatRemaining(until: number, now = Date.now(), lang: Locale = "en"): string {
   const diff = until - now;
-  if (diff <= 0) return "expired";
-  if (diff < MIN) return "under a minute";
+  if (diff <= 0) return lang === "en" ? "expired" : translate(lang, "elapsed");
+  if (diff < MIN) return lang === "en" ? "under a minute" : "< 1 min";
+  const space = lang === "en" ? "" : " ";
+  const d = space + translate(lang, "day");
+  const h = space + translate(lang, "hour");
+  const m = lang === "en" ? "m" : space + "min";
   const days = Math.floor(diff / DAY);
   const hours = Math.floor((diff % DAY) / HOUR);
   const mins = Math.floor((diff % HOUR) / MIN);
-  if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`;
-  if (hours > 0) return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`;
-  return `${mins}m`;
+  if (days > 0) return hours > 0 ? `${days}${d} ${hours}${h}` : `${days}${d}`;
+  if (hours > 0) return mins > 0 ? `${hours}${h} ${mins}${m}` : `${hours}${h}`;
+  return `${mins}${m}`;
 }
 
 /** Cuánto hace de `then`: «just now», «4m ago», «3h ago», «2d ago». */

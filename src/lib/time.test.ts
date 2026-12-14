@@ -10,6 +10,11 @@ describe("formatRemaining", () => {
     expect(formatRemaining(NOW - 1, NOW)).toBe("expired");
     expect(formatRemaining(NOW, NOW)).toBe("expired");
   });
+  it("adapta las unidades y la caducidad al idioma elegido", () => {
+    expect(formatRemaining(NOW + 3 * 24 * HOUR, NOW, "fr")).toBe("3 j");
+    expect(formatRemaining(NOW + 2 * HOUR, NOW, "de")).toBe("2 Std.");
+    expect(formatRemaining(NOW, NOW, "es")).toBe("Caducado");
+  });
   it("no redondea a cero minutos", () => {
     expect(formatRemaining(NOW + 30_000, NOW)).toBe("under a minute");
   });
