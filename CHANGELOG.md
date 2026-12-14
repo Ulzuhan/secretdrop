@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.9 — 2026-12-14
+
+- Redesign the landing page, editor, active secrets list and reader in English,
+  Spanish, French and German. Switching languages keeps drafts and links intact
+  and does not consume an additional read.
+- Show when a secret will disappear before creating the link. Check the UTF-8
+  size including the AES-GCM authentication tag before submitting.
+- Keep existing links, encryption, read counts, expiration times and storage
+  format unchanged. No data migration is required.
+
 ## 0.9.8 — 2026-12-14
 
 - Use the shared KaiCorp app switcher in four languages. Opening it preserves
