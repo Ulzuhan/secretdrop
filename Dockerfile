@@ -30,7 +30,7 @@ COPY --from=assets /app/internal/web/dist ./internal/web/dist
 # lo que permite reconstruirlo igual desde otro directorio.
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/secretdrop ./cmd/secretdrop
 
-FROM alpine:3.24 AS runtime
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS runtime
 ENV HOSTNAME=0.0.0.0 PORT=3461 SECRETDROP_STORE_DIR=/data
 # Preserve uid 10001: existing persistent volumes belong to this identity.
 # apk upgrade picks up Alpine fixes published after the base (busybox
