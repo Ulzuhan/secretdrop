@@ -1,24 +1,15 @@
+import { useI18n } from "../lib/i18n";
 import { Icon } from "../ui/icons";
 
 export function NotFound() {
+  const { t } = useI18n();
   return (
-    <main className="container-narrow viewer">
-      <div className="panel ending">
-        <span className="glyph" aria-hidden="true">
-          <Icon name="ghost" size={26} />
-        </span>
-        <h1 className="display">Nothing at this address.</h1>
-        <p>
-          There is nothing on the server under this address. Shared secrets open
-          at <code>/v/…</code>.
-        </p>
-        <div className="ending-actions">
-          <a href="/" className="btn btn-secondary">
-            <Icon name="home" size={16} />
-            Go to SecretDrop
-          </a>
-        </div>
-      </div>
+    <main className="container viewer">
+      <section className="panel ending">
+        <span className="glyph"><Icon name="ghost" size={28} /></span>
+        <h1>404 · {t("notfound")}</h1>
+        <a href="/" className="btn"><Icon name="home" />{t("home")}</a>
+      </section>
     </main>
   );
 }

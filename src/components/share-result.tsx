@@ -1,8 +1,8 @@
-import { useId } from "react";
+import { useEffect, useRef } from "react";
 import { useCopy } from "../hooks/use-copy";
-import { useNow } from "../hooks/use-now";
-import { formatRemaining } from "../lib/time";
+import { useI18n } from "../lib/i18n";
 import { Icon } from "../ui/icons";
+import { LockArt } from "../ui/lock-art";
 
 export interface ShareableSecret {
   id: string;
@@ -11,106 +11,34 @@ export interface ShareableSecret {
   maxViews: number;
 }
 
-/**
- * El enlace, y una sola manera de cogerlo que no falle: un campo con el texto
- * entero, siempre visible. Copiar es un atajo; si el portapapeles dice que no,
- * la persona sigue teniendo su secreto delante.
- */
 export function ShareResult({ secret, onReset }: { secret: ShareableSecret; onReset: () => void }) {
-  useNow(15_000);
-  const now = Date.now();
+  const { t, date } = useI18n();
   const { state, copy } = useCopy();
-  const fieldId = useId();
-  const key = secret.url.split("#")[1] ?? "";
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { heading.current?.focus(); }, []);
 
   return (
-    <section className="panel result" aria-labelledby="result-title">
-      <div className="result-head">
-        <span className="glyph glyph-mint" aria-hidden="true">
-          <Icon name="check" size={26} strokeWidth={2.2} />
-        </span>
-        <div>
-          <h2 id="result-title" className="display">
-            Encrypted and ready to share.
-          </h2>
-          <p>
-            Only someone holding this exact link can read it. The key is the part after <code>#</code>, and it
-            never reached the server.
-          </p>
-        </div>
-      </div>
-
-      <div className="share-box">
-        <label htmlFor={fieldId} className="field-label">
-          <Icon name="link" size={15} />
-          Secret link
-        </label>
-        <div className="share-field">
-          <input
-            id={fieldId}
-            readOnly
-            value={secret.url}
-            spellCheck={false}
-            onFocus={(e) => e.currentTarget.select()}
-            onClick={(e) => e.currentTarget.select()}
-          />
-          <button type="button" className="btn btn-primary" onClick={() => copy(secret.url)}>
-            {state === "copied" ? (
-              <>
-                <Icon name="check" size={17} strokeWidth={2.2} />
-                Copied
-              </>
-            ) : (
-              <>
-                <Icon name="copy" size={17} />
-                Copy link
-              </>
-            )}
+    <section className="panel result">
+      <LockArt />
+      <div className="result-content">
+        <h2 ref={heading} tabIndex={-1}><Icon name="check" size={24} />{t("ready")}</h2>
+        <p>{t("save")}</p>
+        <div className="copy-row">
+          <input aria-label={t("link")} readOnly value={secret.url} autoComplete="off" spellCheck={false}
+            onFocus={e => e.currentTarget.select()} onClick={e => e.currentTarget.select()} />
+          <button type="button" className="btn primary" onClick={() => void copy(secret.url)}>
+            <Icon name={state === "copied" ? "check" : "copy"} />
+            <span aria-live="polite">{t(state === "copied" ? "copied" : "copyLink")}</span>
           </button>
         </div>
-        <div className="share-anatomy">
-          <span>
-            <code>/v/{secret.id}</code> the address
-          </span>
-          <span>
-            <code className="key">#{key.slice(0, 6)}…</code> the key, which only lives in this link
-          </span>
+        {state === "failed" && <p className="danger" role="alert">{t("manual")}</p>}
+        <div className="facts">
+          <span><Icon name="eye" />{t("maxReads")} <b>{secret.maxViews}</b></span>
+          <span><Icon name="clock" />{t("expires")} <b>{date(secret.expiresAt)}</b></span>
         </div>
-      </div>
-
-      {state === "failed" && (
-        <div role="status" className="notice notice-ember">
-          <Icon name="alert" />
-          <span>
-            The browser refused clipboard access. Select the link above and copy it by hand; it is the
-            complete link.
-          </span>
-        </div>
-      )}
-
-      <ul className="meta-list">
-        <li>
-          <Icon name="eye" size={15} />
-          Opens <strong>{secret.maxViews === 1 ? "once" : `${secret.maxViews} times`}</strong>
-        </li>
-        <li>
-          <Icon name="clock" size={15} />
-          Expires in <strong>{formatRemaining(secret.expiresAt, now)}</strong>
-        </li>
-        <li>
-          <Icon name="flame" size={15} />
-          Then it burns
-        </li>
-      </ul>
-
-      <div className="result-actions">
-        <button type="button" className="btn btn-secondary" onClick={onReset}>
-          <Icon name="sparkle" size={16} />
-          New secret
+        <button type="button" className="btn" onClick={onReset}>
+          <Icon name="plus" />{t("new")}
         </button>
-        <span className="muted" style={{ fontSize: "0.8125rem" }}>
-          Treat the whole link as the secret. Don&apos;t paste it into logs or tickets.
-        </span>
       </div>
     </section>
   );

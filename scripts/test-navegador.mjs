@@ -173,6 +173,28 @@ try {
   await pagina.waitForSelector("textarea", { timeout: 15_000 });
   check("  y ahora sí hay caja de secreto", await pagina.locator("textarea").count(), 1);
 
+  const idioma = async (tab, lang) => {
+    await tab.locator(".kn-languages summary").click();
+    await tab.locator(`.kn-languages a[lang="${lang}"]`).click();
+    await tab.waitForFunction(l => document.documentElement.lang === l, lang);
+  };
+  const campo = pagina.locator("textarea");
+  await campo.fill(TEXTO_CLARO);
+  for (const [lang, titulo] of Object.entries({
+    es: "Compartir un secreto", fr: "Partager un secret", de: "Geheimnis teilen", en: "Share a secret",
+  })) {
+    await idioma(pagina, lang);
+    check(`editor en ${lang}`, await pagina.locator("h1").innerText(), titulo);
+    check("el borrador sigue intacto", await campo.inputValue() === TEXTO_CLARO, true);
+  }
+  // El límite incluye la etiqueta de 16 bytes de AES-GCM y se mide en UTF-8.
+  const maximo = "🔒".repeat((192 * 1024 - 16) / 4);
+  await campo.fill(maximo);
+  check("cabe el límite exacto", await pagina.locator("button[type=submit]").isEnabled(), true);
+  await campo.fill(maximo + "x");
+  check("un byte más impide enviar", await pagina.locator("button[type=submit]").isDisabled(), true);
+  await campo.fill("");
+
   const galletas = await contexto.cookies();
   const sesion = galletas.find((c) => c.name === "secretdrop_session");
   check("la cookie de sesión existe", Boolean(sesion), true);
@@ -211,6 +233,11 @@ try {
     /\/v\/[A-Za-z0-9_-]{12}#.+/.test(await recambio.inputValue().catch(() => "")), true);
   await sinPortapapeles.close();
 
+  await idioma(pagina, "es");
+  check("cambiar de idioma conserva el enlace completo",
+    await pagina.getByLabel("Enlace del secreto").inputValue() === enlace, true);
+  await idioma(pagina, "en");
+
   const clave = enlace.split("#")[1];
   console.log("\nLo que NO salió del navegador");
   check("el texto claro no viaja en ninguna petición",
@@ -225,7 +252,13 @@ try {
   visor.on("request", (r) => salidasVisor.push(r.url()));
   await visor.goto(enlace, { waitUntil: "networkidle" });
   await visor.waitForSelector("pre", { timeout: 15_000 });
-  check("descifra el secreto", (await visor.locator("pre").first().innerText()).trim(), TEXTO_CLARO);
+  check("descifra el secreto", (await visor.locator("pre").first().innerText()).trim() === TEXTO_CLARO, true);
+  for (const lang of ["es", "fr", "de", "en"]) {
+    await idioma(visor, lang);
+    check(`visor en ${lang} sin perder la clave`, visor.url() === enlace, true);
+  }
+  check("el idioma no consume otra lectura",
+    salidasVisor.filter(u => new URL(u).pathname.startsWith("/api/secrets/")).length, 1);
   check("  sin cookie de sesión", (await otro.cookies()).some((c) => c.name === "secretdrop_session"), false);
   check("  y la clave no llegó al servidor",
     salidasVisor.some((u) => u.includes(clave)), false);
