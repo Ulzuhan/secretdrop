@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.10 — 2026-12-15
+
+- Remember the selected language and theme when opening KaiCorp Account and
+  switching between hosted tools. Keep sign-in URLs and session handling
+  unchanged.
+
 ## 0.9.9 — 2026-12-14
 
 - Redesign the landing page, editor, active secrets list and reader in English,
