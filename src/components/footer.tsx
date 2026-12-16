@@ -13,9 +13,9 @@ export function Footer({ showLinks }: { showLinks: boolean }) {
         </a>
         {showLinks && (
           <nav aria-label={text("applications")}>
-            {catalog.services.map(({ slug, name, url }) =>
+            {catalog.services.map(({ slug, url, app_path, name }) =>
               slug === "secretdrop" ? <strong key={slug} aria-current="page">{name}</strong> :
-                <a key={slug} href={lang === "en" ? url : url + "/?lang=" + lang}>{name}</a>,
+                <a key={slug} href={app_path ? url + app_path + "?lang=" + lang : lang === "en" ? url : url + "/?lang=" + lang}>{name}</a>,
             )}
             <a href={"https://account.kaicorplabs.com/?lang=" + lang}>{text("myAccount")}</a>
             <a href={`https://kaicorplabs.com${prefix}/privacy/`}>{text("privacyLabel")}</a>
