@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.13 — 2026-12-17
+
+- Check the link key format before enabling Reveal secret. Navigating back
+  or reloading after a read clears the message without requesting it again.
+- Recover a lost creation confirmation in the same tab for up to 15 minutes.
+  Retrying keeps the original expiry and read count without duplicating links.
+- Add the new states in English, Spanish, French and German. Existing links,
+  stored records and the original POST API remain compatible.
+
 ## 0.9.12 — 2026-12-17
 
 - Stop new reads at the expiry timestamp. Sweep expired records at startup and
