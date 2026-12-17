@@ -12,6 +12,7 @@ export interface AppContext {
   accountUrl: string | null;
   sessionUrl: string | null;
   footerLinks: boolean;
+  hosted: boolean;
 }
 
 export function readContext(root: HTMLElement): AppContext {
@@ -27,5 +28,6 @@ export function readContext(root: HTMLElement): AppContext {
     accountUrl: d.accountUrl || null,
     sessionUrl: d.sessionUrl || null,
     footerLinks: Boolean(d.footerLinks),
+    hosted: d.hosted === "kaicorp",
   };
 }

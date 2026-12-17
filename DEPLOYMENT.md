@@ -26,7 +26,15 @@ corta igual por fuera.
 
 ## Datos, copias y recuperación
 
-No hagas copias de seguridad de `/data`: una copia puede reintroducir criptogramas que el servicio ya prometió quemar. El último consumo escribe primero una lápida sin criptograma y la retiene siete días, de modo que una caída no revive el secreto. Los secretos no consumidos caducados se eliminan al acceder, al iniciar el proceso o mediante la limpieza autenticada. Supervisa espacio, respuestas 429/507/503 y reinicios.
+Excluye el árbol de mensajes de las copias diarias, las instantáneas previas al despliegue y las restauraciones. Si necesitas preservar las revocaciones de sesión, admite únicamente el fichero regular `/data/revocaciones.json` cuando exista. Si no es legible o tiene un formato inesperado, detén la copia. El filtro debe aplicarse también al recuperar generaciones antiguas. Un fichero de revocaciones contiene identificadores y fechas y requiere la misma protección que el resto de los datos de sesión.
+
+- Para revertir la aplicación conserva el volumen vigente. Restaurar mensajes podría reactivar enlaces agotados. Una copia antigua de revocaciones puede omitir cierres de sesión posteriores.
+- Si se pierde el volumen también se pierden los enlaces activos. Recupera solo las revocaciones verificadas en un directorio nuevo y rota la clave de sesión antes de volver a admitir tráfico. No sobrescribas una lista vigente.
+- Antes de publicar la política de la instancia alojada verifica que **ambas** rutas de copia aplican la exclusión. Las generaciones anteriores pueden conservar contenido cifrado y metadatos hasta su rotación. El aviso de KaiCorp solo se presenta con su host público configurado. En otras instalaciones la política de copias corresponde al operador.
+
+El acceso termina al alcanzar el plazo exacto. El servidor revisa el almacén antes de escuchar, cada minuto y al ejecutar `POST /api/cleanup` con una sesión válida. Una lectura caducada también dispara la eliminación de ese registro. Si falta cuota, se barren los vencidos antes de decidir el 507. El último uso sustituye el registro por una lápida sin criptograma ni IV antes de entregar. Pasados siete días desde ese uso, la lápida queda lista para la limpieza.
+
+Una parada o un error de disco puede retrasar la retirada de los ficheros. El siguiente barrido reintenta los pendientes. Supervisa los avisos agregados de limpieza, espacio, respuestas 429/507/503 y reinicios. La limpieza de mensajes deja intactas las revocaciones.
 
 La clave de descifrado sólo vive en el fragmento de la URL y nunca llega al servidor, pero el criptograma y sus metadatos sí. Evita logs de URL completos, no añadas analítica de terceros y conserva `Referrer-Policy: no-referrer`.
 
@@ -75,19 +83,21 @@ La suite alterna esa imagen, Go y esa misma imagen sobre un almacén temporal. C
 
 Para volver a una versión Go anterior, restaura su imagen y recrea sólo el servicio. Si fuese imprescindible volver a 0.7.3, restaura además el comando Node exacto de la configuración archivada de ese despliegue. **No restaures ni vacíes el volumen**: puedes resucitar secretos consumidos o permisos revocados. La limpieza de Git no borra etiquetas, historial ni imágenes publicadas.
 
-### Baseline Go revisado
+### Versión Go de retorno
 
-`release/rollback.json` fija Go 0.9.1 por digest, source, run e intento.
-La verificación exige publicación terminal verde del tag y certificado de ese
-run/intento; no acepta el último run ni campos libres de un predicate. La imagen
-0.9.1 histórica no declara labels del nuevo contrato: su admisión inicial requiere
-la identidad exacta y revisión del formato. Las candidatas nuevas deben declarar
-`secretdrop-meta-v1` y el digest exacto de la imagen con la que CI ensayó el retorno.
+El script [rollback-baseline.py](scripts/rollback-baseline.py) resuelve el
+par de versiones según las [reglas de publicación](release/README.md). Para
+una candidata de desarrollo selecciona la última versión publicada de la serie
+0.9.x que no supera la de `package.json` y excluye el commit en prueba. CI
+comprueba el tag, el commit, la ejecución de publicación, el intento y el digest.
+La imagen candidata declara el contrato `secretdrop-meta-v1` y el digest exacto
+de la imagen con la que se ensayó el retorno.
 
-El ensayo añade Go 0.9.1 → runtime OCI candidato → el mismo Go 0.9.1, conserva
-la regresión Node y comprueba contadores cero/parciales/finales, fechas en ms,
-lápidas sin criptograma, propietarios y revocaciones en ambos sentidos. Nunca
-restaura datos. Estas pruebas no activan una instalación ni autorizan releases.
+El ensayo pasa de la versión anterior a la candidata y vuelve a la misma
+versión anterior con un único almacén sintético. Comprueba contadores, fechas
+en milisegundos, lápidas sin criptograma, propietarios y revocaciones en ambos
+sentidos. La regresión de Node se mantiene por separado. Estas pruebas no
+restauran datos, activan instalaciones ni autorizan publicaciones.
 El versionado 0.9.x permite estudiar parches; una nueva minor 0.x, cambio de
 formato, UID, configuración, permisos o migración necesita revisión separada.
 

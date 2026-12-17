@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"hash/maphash"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -60,63 +61,50 @@ type Store struct {
 	maxActive int
 	mu        sync.RWMutex
 	index     map[string]Meta
-	locks     sync.Map // id -> *sync.Mutex
+	locks     [256]sync.Mutex // acotados incluso al consultar enlaces desconocidos
+	seed      maphash.Seed
+	sweepMu   sync.Mutex
 	createMu  sync.Mutex
 	now       func() time.Time
 }
 
 func New(dir string, maxBytes int64, maxActive int) *Store {
 	return &Store{dir: dir, maxBytes: maxBytes, maxActive: maxActive,
-		index: map[string]Meta{}, now: time.Now}
+		index: map[string]Meta{}, seed: maphash.MakeSeed(), now: time.Now}
 }
 
 func (s *Store) lockFor(id string) *sync.Mutex {
-	actual, _ := s.locks.LoadOrStore(id, &sync.Mutex{})
-	return actual.(*sync.Mutex)
+	return &s.locks[maphash.String(s.seed, id)%uint64(len(s.locks))]
 }
 
 func (s *Store) path(id string) string { return filepath.Join(s.dir, id, "meta.json") }
 
-// Hydrate llena el índice desde disco y purga lo caducado y las lápidas viejas.
-//
-// En Node esto se lanzaba al cargar el módulo y SIN esperarlo, y el primer
-// listado podía salir corto: con 2000 registros devolvía 1606. Aquí se llama
-// antes de escuchar, que es la forma de que esa carrera no exista.
-func (s *Store) Hydrate() error {
-	entradas, err := os.ReadDir(s.dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
+// Un único criterio para leer, listar y purgar. Cuando se agotan los usos
+// manda la fecha de consumo, incluso si antes vence el plazo original.
+func (m Meta) due(now int64) bool {
+	if m.Burned {
+		return m.BurnedAt == 0 || m.BurnedAt <= now-TombstoneTTL.Milliseconds()
 	}
-	ahora := s.now()
-	for _, e := range entradas {
-		id := e.Name()
-		// Lo que no tenga forma de id nuestro se ignora, no se borra: este
-		// barrido no decide sobre ficheros ajenos.
-		if !ValidID(id) {
-			continue
-		}
-		meta, err := s.leerDisco(id)
-		if err != nil {
-			continue
-		}
-		lapidaVieja := meta.Burned &&
-			(meta.BurnedAt == 0 || ahora.Sub(time.UnixMilli(meta.BurnedAt)) > TombstoneTTL)
-		if lapidaVieja || (!meta.Burned && meta.ExpiresAt < ahora.UnixMilli()) {
-			_ = s.borrar(id)
-			continue
-		}
-		s.mu.Lock()
-		s.index[id] = meta
-		s.mu.Unlock()
-	}
-	return nil
+	return m.ExpiresAt <= now
+}
+
+func (s *Store) regularDir(id string) bool {
+	info, err := os.Lstat(filepath.Join(s.dir, id))
+	return err == nil && info.IsDir()
 }
 
 func (s *Store) leerDisco(id string) (Meta, error) {
 	var meta Meta
+	if !s.regularDir(id) {
+		return meta, os.ErrNotExist
+	}
+	info, err := os.Lstat(s.path(id))
+	if err != nil {
+		return meta, err
+	}
+	if !info.Mode().IsRegular() {
+		return meta, ErrStorage
+	}
 	raw, err := os.ReadFile(s.path(id))
 	if err != nil {
 		return meta, err
@@ -124,32 +112,29 @@ func (s *Store) leerDisco(id string) (Meta, error) {
 	if err := json.Unmarshal(raw, &meta); err != nil {
 		return meta, err
 	}
+	if meta.ID != id || meta.ExpiresAt <= 0 || meta.MaxViews <= 0 {
+		return Meta{}, ErrStorage
+	}
 	return meta, nil
 }
 
-// load busca en el índice y, si no está, lee disco y lo siembra. La segunda
-// mirada al índice no sobra: entre una cosa y otra caben otras peticiones del
-// mismo id, y cada una se quedaría con su propia copia y su propia cuenta de
-// vistas. Aquí el candado por id ya lo impide, pero el índice se comparte.
-func (s *Store) load(id string) (Meta, bool) {
+// El solicitante tiene el bloqueo del id. Con un solo proceso por almacén
+// basta leer cada registro una vez, incluso con barridos periódicos.
+func (s *Store) load(id string) (Meta, error) {
 	s.mu.RLock()
 	meta, ok := s.index[id]
 	s.mu.RUnlock()
 	if ok {
-		return meta, true
+		return meta, nil
 	}
 	meta, err := s.leerDisco(id)
 	if err != nil {
-		return Meta{}, false
+		return Meta{}, err
 	}
 	s.mu.Lock()
-	if ya, ok := s.index[id]; ok {
-		s.mu.Unlock()
-		return ya, true
-	}
 	s.index[id] = meta
 	s.mu.Unlock()
-	return meta, true
+	return meta, nil
 }
 
 // escribir deja el fichero en su sitio de una pieza: temporal en el MISMO
@@ -158,6 +143,9 @@ func (s *Store) escribir(meta Meta) error {
 	dir := filepath.Join(s.dir, meta.ID)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
+	}
+	if !s.regularDir(meta.ID) {
+		return ErrStorage
 	}
 	datos, err := json.Marshal(meta)
 	if err != nil {
@@ -193,6 +181,9 @@ func (s *Store) borrar(id string) error {
 	s.mu.Lock()
 	delete(s.index, id)
 	s.mu.Unlock()
+	if !s.regularDir(id) {
+		return ErrStorage
+	}
 	if err := os.Remove(s.path(id)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -211,14 +202,16 @@ func (s *Store) Consume(id string) (Meta, error) {
 	lock.Lock()
 	defer lock.Unlock()
 
-	meta, ok := s.load(id)
-	if !ok {
+	meta, err := s.load(id)
+	if err != nil {
 		return Meta{}, ErrNotFound
 	}
 	ahora := s.now().UnixMilli()
-	if meta.ExpiresAt < ahora {
-		_ = s.borrar(id)
-		return Meta{}, ErrExpired
+	if meta.due(ahora) {
+		_ = s.borrar(id) // si falla, el barrido volverá a intentarlo
+		if !meta.Burned {
+			return Meta{}, ErrExpired
+		}
 	}
 	if meta.Burned || meta.ViewCount >= meta.MaxViews {
 		return Meta{}, ErrBurned
@@ -234,7 +227,7 @@ func (s *Store) Consume(id string) (Meta, error) {
 		// se usó, no el secreto.
 		guardar.Ciphertext = ""
 		guardar.IV = ""
-		guardar.BurnedAt = s.now().UnixMilli()
+		guardar.BurnedAt = ahora
 	}
 	if err := s.escribir(guardar); err != nil {
 		return Meta{}, ErrStorage
@@ -242,14 +235,41 @@ func (s *Store) Consume(id string) (Meta, error) {
 	return entregado, nil
 }
 
-// Create aplica la cuota antes de escribir. El recuento recorre TODOS los
-// `meta.json`, lápidas incluidas, y suma bytes en disco contra el JSON del
-// registro nuevo: es lo que hace Node, y cambiarlo mueve cuándo alguien recibe
-// un 507. Se conserva a propósito.
+// La cuota incluye todas las lápidas retenidas. Si falta espacio, dar una
+// oportunidad a los registros ya vencidos antes de responder 507. Nunca
+// esperar al barrido con un bloqueo de registro tomado.
 func (s *Store) Create(meta Meta) error {
 	s.createMu.Lock()
 	defer s.createMu.Unlock()
+	if !ValidID(meta.ID) {
+		return ErrStorage
+	}
+	nuevo, err := json.Marshal(meta)
+	if err != nil {
+		return ErrStorage
+	}
+	size := int64(len(nuevo))
+	if err := s.checkQuota(size); err == ErrQuota {
+		s.CleanupExpired()
+		if err := s.checkQuota(size); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	lock := s.lockFor(meta.ID)
+	lock.Lock()
+	defer lock.Unlock()
+	if _, err := os.Lstat(filepath.Join(s.dir, meta.ID)); !os.IsNotExist(err) {
+		return ErrStorage // nunca reemplazar otro id, ni seguir un enlace
+	}
+	if err := s.escribir(meta); err != nil {
+		return ErrStorage
+	}
+	return nil
+}
 
+func (s *Store) checkQuota(size int64) error {
 	entradas, err := os.ReadDir(s.dir)
 	if err != nil && !os.IsNotExist(err) {
 		return ErrStorage
@@ -257,25 +277,21 @@ func (s *Store) Create(meta Meta) error {
 	var bytes int64
 	var count int
 	for _, e := range entradas {
-		if !ValidID(e.Name()) {
+		if !e.IsDir() || !ValidID(e.Name()) {
 			continue
 		}
-		info, err := os.Stat(s.path(e.Name()))
-		if err != nil {
+		info, err := os.Lstat(s.path(e.Name()))
+		if os.IsNotExist(err) {
 			continue
+		}
+		if err != nil || !info.Mode().IsRegular() {
+			return ErrStorage
 		}
 		bytes += info.Size()
 		count++
 	}
-	nuevo, err := json.Marshal(meta)
-	if err != nil {
-		return ErrStorage
-	}
-	if count >= s.maxActive || bytes+int64(len(nuevo)) > s.maxBytes {
+	if count >= s.maxActive || bytes+size > s.maxBytes {
 		return ErrQuota
-	}
-	if err := s.escribir(meta); err != nil {
-		return ErrStorage
 	}
 	return nil
 }
@@ -288,7 +304,7 @@ func (s *Store) List(owner string) []Meta {
 	defer s.mu.RUnlock()
 	var vivos []Meta
 	for _, meta := range s.index {
-		if meta.ExpiresAt > ahora && !meta.Burned && meta.Owner != "" && meta.Owner == owner {
+		if !meta.Burned && !meta.due(ahora) && meta.Owner != "" && meta.Owner == owner {
 			meta.Ciphertext = ""
 			meta.IV = ""
 			vivos = append(vivos, meta)
@@ -296,36 +312,6 @@ func (s *Store) List(owner string) []Meta {
 	}
 	sort.Slice(vivos, func(i, j int) bool { return vivos[i].CreatedAt > vivos[j].CreatedAt })
 	return vivos
-}
-
-// CleanupExpired es el barrido explícito de `/api/cleanup`.
-func (s *Store) CleanupExpired() int {
-	entradas, err := os.ReadDir(s.dir)
-	if err != nil {
-		return 0
-	}
-	ahora := s.now()
-	borrados := 0
-	for _, e := range entradas {
-		id := e.Name()
-		if !ValidID(id) {
-			continue
-		}
-		lock := s.lockFor(id)
-		lock.Lock()
-		meta, ok := s.load(id)
-		if ok {
-			lapidaVieja := meta.Burned &&
-				(meta.BurnedAt == 0 || ahora.Sub(time.UnixMilli(meta.BurnedAt)) > TombstoneTTL)
-			if lapidaVieja || (!meta.Burned && meta.ExpiresAt < ahora.UnixMilli()) {
-				if s.borrar(id) == nil {
-					borrados++
-				}
-			}
-		}
-		lock.Unlock()
-	}
-	return borrados
 }
 
 // NewID: nueve bytes aleatorios en base64url, que dan los doce caracteres que

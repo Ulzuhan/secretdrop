@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useCopy } from "../hooks/use-copy";
+import { serverNow } from "../lib/time";
 import { useI18n } from "../lib/i18n";
 import { Icon } from "../ui/icons";
 import { LockArt } from "../ui/lock-art";
@@ -11,11 +12,49 @@ export interface ShareableSecret {
   maxViews: number;
 }
 
-export function ShareResult({ secret, onReset }: { secret: ShareableSecret; onReset: () => void }) {
+export function ShareResult({ secret, onReset, onInactive }: {
+  secret: ShareableSecret | "inactive";
+  onReset: () => void;
+  onInactive: () => void;
+}) {
   const { t, date } = useI18n();
   const { state, copy } = useCopy();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
+  const expiresAt = secret === "inactive" ? null : secret.expiresAt;
+  useEffect(() => {
+    if (expiresAt === null) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      clearTimeout(timer);
+      const left = expiresAt - serverNow();
+      if (left <= 0) onInactive();
+      else timer = setTimeout(check, left);
+    };
+    timer = setTimeout(check, Math.max(0, expiresAt - serverNow()));
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("pageshow", check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("pageshow", check);
+    };
+  }, [expiresAt, onInactive]);
+
+  if (secret === "inactive") {
+    return (
+      <section className="panel result">
+        <LockArt />
+        <div className="result-content" role="status">
+          <h2><Icon name="clock" size={24} />{t("inactive")}</h2>
+          <p>{t("inactiveDesc")}</p>
+          <button className="btn" type="button" onClick={onReset}>
+            <Icon name="plus" />{t("new")}
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className="panel result">
@@ -26,7 +65,10 @@ export function ShareResult({ secret, onReset }: { secret: ShareableSecret; onRe
         <div className="copy-row">
           <input aria-label={t("link")} readOnly value={secret.url} autoComplete="off" spellCheck={false}
             onFocus={e => e.currentTarget.select()} onClick={e => e.currentTarget.select()} />
-          <button type="button" className="btn primary" onClick={() => void copy(secret.url)}>
+          <button type="button" className="btn primary" onClick={() => {
+            if (serverNow() >= secret.expiresAt) onInactive();
+            else void copy(secret.url);
+          }}>
             <Icon name={state === "copied" ? "check" : "copy"} />
             <span aria-live="polite">{t(state === "copied" ? "copied" : "copyLink")}</span>
           </button>

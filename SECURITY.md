@@ -1,9 +1,8 @@
 # Security policy
 
-SecretDrop's promise is narrow and absolute: a secret is readable the number of
-times its author allowed — once, by default — and the server never sees it in
-the clear. Anything that breaks either half is the kind of report this file
-exists for.
+SecretDrop limits how many times the server can release an encrypted message
+before it expires. The default is once. The browser keeps the plaintext and
+the decryption key out of the request. Please report failures of these controls.
 
 ## Reporting a vulnerability
 
@@ -27,7 +26,9 @@ bounty.
 - **Reading consumes.** Fetching the ciphertext spends a view even if the
   decryption afterwards fails: delivery is not an acknowledgement protocol.
 - **The last view burns before it is served.** A tombstone without ciphertext is
-  persisted first and retained, so a crash cannot resurrect a spent secret.
+  persisted first. The usage record is eligible for deletion after seven days.
+- **Expiry blocks access immediately.** Cleanup runs at startup and once per
+  minute. Disk errors and downtime can delay file removal.
 - **One process per store.** Locks, quotas and rate limits are process-local;
   two writers over the same directory break the guarantees above.
 - **Creating needs an account, reading does not.** That asymmetry is the design,
@@ -59,9 +60,10 @@ bounty.
 Encryption protects what is stored. It does not protect a compromised browser,
 and it does not protect you from a server that serves hostile JavaScript — which
 is why the origin you type matters and why there is no third-party script on the
-page. Restoring a backup of the data directory is not a rollback: it can revive
-secrets the service already promised to burn, and the deployment guide says not
-to take one.
+page. Copies already made by recipients remain outside the service's control.
+Restoring a data directory can revive spent links or revoked sessions. The
+[deployment guide](DEPLOYMENT.md) describes how to exclude message records
+from backups, preserve session revocations and use current data for rollback.
 
 ## Supply chain
 

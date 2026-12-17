@@ -271,7 +271,7 @@ func (s *Server) portada(w http.ResponseWriter, r *http.Request) {
 	s.documento(w, r, datos{
 		Pagina: pantalla, Email: correo,
 		Titulo:      "SecretDrop — one-time secrets, encrypted in your browser",
-		Descripcion: "Share a password once: encrypted before it leaves your browser, burned the moment it is read. The server only ever sees ciphertext. Self-hosted and open source.",
+		Descripcion: "Share a secret with a time and read limit. Your browser encrypts it before sending the encrypted message and its metadata. The key stays in the link.",
 		Canonica:    s.canonica("/"),
 	})
 }
@@ -370,7 +370,7 @@ type datos struct {
 	NoIndex                                bool
 	Nonce, JS, Alta, CuentaURL, SessionURL string
 	Imagen                                 string
-	Footer                                 bool
+	Footer, Hosted                         bool
 	CSS                                    []string
 }
 
@@ -396,6 +396,8 @@ func (s *Server) documentoConEstado(w http.ResponseWriter, r *http.Request, esta
 	// despliegue los pide. En Next lo leía el propio componente, que allí es de
 	// servidor; aquí el componente corre en el navegador y no tiene entorno, así
 	// que la decisión la toma el servidor y viaja como atributo.
+	// La política de copias de KaiCorp solo corresponde al servicio alojado.
+	d.Hosted = s.publicHost == "secret.kaicorplabs.com"
 	d.Footer = strings.TrimSpace(os.Getenv("KAICORP_FOOTER_LINKS")) != ""
 	_ = plantilla.Execute(w, d)
 }
@@ -429,7 +431,7 @@ var plantilla = template.Must(template.New("doc").Parse(
 {{end}}</head>
 <body>
 <noscript><p style="margin:2rem;font:16px system-ui,sans-serif;color:#e6e8ef">SecretDrop encrypts and decrypts in your browser, so it needs JavaScript enabled.</p></noscript>
-<div id="app" data-page="{{.Pagina}}"{{if .Email}} data-email="{{.Email}}"{{end}}{{if .SecretID}} data-secret-id="{{.SecretID}}"{{end}}{{if .Alta}} data-enroll-url="{{.Alta}}"{{end}}{{if .CuentaURL}} data-account-url="{{.CuentaURL}}"{{end}}{{if .SessionURL}} data-session-url="{{.SessionURL}}"{{end}}{{if .Footer}} data-footer-links="on"{{end}}></div>
+<div id="app" data-page="{{.Pagina}}"{{if .Email}} data-email="{{.Email}}"{{end}}{{if .SecretID}} data-secret-id="{{.SecretID}}"{{end}}{{if .Alta}} data-enroll-url="{{.Alta}}"{{end}}{{if .CuentaURL}} data-account-url="{{.CuentaURL}}"{{end}}{{if .SessionURL}} data-session-url="{{.SessionURL}}"{{end}}{{if .Footer}} data-footer-links="on"{{end}}{{if .Hosted}} data-hosted="kaicorp"{{end}}></div>
 {{if .JS}}<script type="module" nonce="{{.Nonce}}" src="{{.JS}}"></script>{{end}}
 </body></html>
 `))

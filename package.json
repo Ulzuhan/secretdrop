@@ -1,7 +1,7 @@
 {
   "name": "secretdrop",
   "version": "0.9.11",
-  "description": "One-time secret sharing, encrypted in the browser: the key travels in the URL fragment and the server only ever sees ciphertext.",
+  "description": "Share browser-encrypted secrets with time and read limits. The server stores ciphertext and metadata. The key stays in the link.",
   "license": "MIT",
   "author": "Ulzuhan",
   "repository": {

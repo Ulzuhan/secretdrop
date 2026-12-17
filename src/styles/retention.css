@@ -1,0 +1,56 @@
+.retention {
+  margin-top: 18px;
+  scroll-margin-block-start: 84px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.landing .retention { margin-top: 32px }
+.retention[open] { padding-bottom: 20px }
+.retention[open]:has(.notice-link) { padding-bottom: 9px }
+.retention summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 20px;
+  list-style: none;
+  cursor: pointer;
+  font-weight: 590;
+  font-size: 14px;
+  border-radius: inherit;
+}
+.retention summary::-webkit-details-marker { display: none }
+.retention svg { color: var(--accent) }
+.retention summary svg:last-child { margin-left: auto; transition: transform .16s ease }
+.retention[open] summary svg:last-child { transform: rotate(180deg) }
+.retention summary:hover, .retention[open] summary { color: var(--accent) }
+.retention dl {
+  margin: 0 20px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 40px;
+}
+.retention dt { display: flex; align-items: center; gap: 9px; font-weight: 620; font-size: 14px }
+.retention dd { margin: 5px 0 0 26px; color: var(--sub); font-size: 14px; line-height: 1.6 }
+.retention .notice-link {
+  color: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 9px 20px 0;
+  font-size: 14px;
+  font-weight: 570;
+}
+.retention .notice-link:hover { text-decoration: underline; text-underline-offset: 4px }
+.retention .notice-link svg { transform: rotate(-45deg) }
+.viewer .retention dl { grid-template-columns: 100% }
+@media (max-width: 760px) {
+  .retention summary { padding: 14px 16px }
+  .retention dl { grid-template-columns: 100%; margin-inline: 16px; gap: 16px }
+  .retention dd { margin-left: 0 }
+  .retention .notice-link { margin-inline: 16px }
+}

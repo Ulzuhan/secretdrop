@@ -4,14 +4,15 @@ import { useI18n } from "../lib/i18n";
 import { elapsedFraction, formatRemaining } from "../lib/time";
 import { Icon } from "../ui/icons";
 
-export function Vault({ items, error, refreshing, onRefresh }: {
+export function Vault({ items: records, error, refreshing, onRefresh }: {
   items: SecretSummary[] | null;
   error: boolean;
   refreshing: boolean;
   onRefresh: () => void;
 }) {
   const { t, lang, date } = useI18n();
-  const now = useNow(10_000);
+  const now = useNow(records);
+  const items = records?.filter(s => s.expiresAt > now) ?? null;
   return (
     <section className="vault" aria-labelledby="active">
       <div className="vault-head">

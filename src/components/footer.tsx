@@ -18,7 +18,7 @@ export function Footer({ showLinks }: { showLinks: boolean }) {
                 <a key={slug} href={app_path ? url + app_path + "?lang=" + lang : lang === "en" ? url : url + "/?lang=" + lang}>{name}</a>,
             )}
             <a href={"https://account.kaicorplabs.com/?lang=" + lang}>{text("myAccount")}</a>
-            <a href={`https://kaicorplabs.com${prefix}/privacy/`}>{text("privacyLabel")}</a>
+            <a href={`https://kaicorplabs.com${prefix}/privacy/#secretdrop`}>{text("privacyLabel")}</a>
           </nav>
         )}
         <a href="https://github.com/Ulzuhan/secretdrop">{t("source")}</a>

@@ -1,10 +1,22 @@
-/** Formatos de tiempo para humanos. Puros, para poder probarlos sin DOM. */
+/** Tiempo de presentación y formatos para humanos. El servidor decide el acceso. */
 
 import { translate, type Locale } from "./messages";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
+
+// La fecha HTTP tiene precisión de segundos. Corregir desfases del reloj del
+// dispositivo sin introducir saltos de un segundo en relojes sincronizados.
+let clockOffset = 0;
+export function syncServerClock(date: string | null, now = Date.now()) {
+  const offset = Date.parse(date ?? "") - now;
+  if (Number.isFinite(offset)) clockOffset = Math.abs(offset) > 2_000 ? offset : 0;
+}
+
+export function serverNow() {
+  return Date.now() + clockOffset;
+}
 
 /** Cuánto queda hasta `until`: «3d 2h», «5h 12m», «8m», «under a minute», «expired». */
 export function formatRemaining(until: number, now = Date.now(), lang: Locale = "en"): string {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Retention } from "../components/retention";
 import { LifecycleDemo } from "../components/lifecycle-demo";
 import { useI18n } from "../lib/i18n";
 import { clearLandingSessionSuppression, useLandingSession } from "../lib/use-landing-session";
@@ -10,7 +11,8 @@ const features = [
   ["flame", "auto", "autoDesc"],
 ] as const;
 
-export function Landing({ enrollUrl, sessionUrl }: {
+export function Landing({ enrollUrl, sessionUrl, hosted }: {
+  hosted: boolean;
   enrollUrl: string | null;
   sessionUrl: string | null;
 }) {
@@ -73,6 +75,7 @@ export function Landing({ enrollUrl, sessionUrl }: {
           </section>
         ))}
       </div>
+      <Retention hosted={hosted} />
     </main>
   );
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Retention } from "../components/retention";
 import { useCopy } from "../hooks/use-copy";
 import { useI18n } from "../lib/i18n";
 import { fetchSecret, type SecretPayload } from "../lib/api";
@@ -21,7 +22,7 @@ type State =
  * Quien recibe el enlace. Pedir el criptograma consume una vista, así que
  * sólo se pide con la clave en mano: abrir un enlace incompleto no gasta nada.
  */
-export function Viewer() {
+export function Viewer({ hosted }: { hosted: boolean }) {
   const { id } = routeParams();
   const [state, setState] = useState<State>({ kind: "loading" });
 
@@ -66,6 +67,7 @@ export function Viewer() {
   return (
     <main className="container viewer">
       <Screen state={state} />
+      <Retention hosted={hosted} viewer />
     </main>
   );
 }

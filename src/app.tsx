@@ -27,13 +27,13 @@ export function App({ ctx }: { ctx: AppContext }) {
         ) : null}
       </ToolHeader>
       {ctx.page === "viewer" ? (
-        <Viewer />
+        <Viewer hosted={ctx.hosted} />
       ) : ctx.page === "notfound" ? (
         <NotFound />
       ) : ctx.page === "tool" ? (
-        <Tool />
+        <Tool hosted={ctx.hosted} />
       ) : (
-        <Landing enrollUrl={ctx.enrollUrl} sessionUrl={ctx.sessionUrl} />
+        <Landing hosted={ctx.hosted} enrollUrl={ctx.enrollUrl} sessionUrl={ctx.sessionUrl} />
       )}
       <Footer showLinks={ctx.footerLinks} />
     </>
