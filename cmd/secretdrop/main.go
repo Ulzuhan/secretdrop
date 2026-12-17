@@ -141,8 +141,21 @@ func main() {
 		log.Fatal(err)
 	}
 
-	log.Printf("secretdrop escuchando en %s, almacén %s", direccion, dir)
-	if err := servir(ctx, http1, escucha, plazoDrenaje); err != nil {
+	limpiezaTerminada := make(chan struct{})
+	go func() {
+		defer close(limpiezaTerminada)
+		almacen.RunCleanup(ctx, func(stats store.CleanupStats) {
+			if stats.Failed > 0 {
+				log.Printf("limpieza incompleta: %d errores, se reintentará", stats.Failed)
+			}
+		})
+	}()
+
+	log.Printf("secretdrop escuchando en %s", direccion)
+	err = servir(ctx, http1, escucha, plazoDrenaje)
+	parar()
+	<-limpiezaTerminada
+	if err != nil {
 		log.Fatal(err)
 	}
 }

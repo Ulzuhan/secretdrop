@@ -178,6 +178,11 @@ try {
     await tab.locator(`.kn-languages a[lang="${lang}"]`).click();
     await tab.waitForFunction(l => document.documentElement.lang === l, lang);
   };
+  const aviso = pagina.locator(".retention");
+  await aviso.locator("summary").press("Enter");
+  await aviso.locator("dl").waitFor();
+  check("el menú de servicios no implica la política alojada", await aviso.locator(".notice-link").count(), 0);
+  const textos = new Set();
   const campo = pagina.locator("textarea");
   await campo.fill(TEXTO_CLARO);
   for (const [lang, titulo] of Object.entries({
@@ -186,7 +191,11 @@ try {
     await idioma(pagina, lang);
     check(`editor en ${lang}`, await pagina.locator("h1").innerText(), titulo);
     check("el borrador sigue intacto", await campo.inputValue() === TEXTO_CLARO, true);
+    check(`ciclo de vida en ${lang}`, await aviso.locator("dd:visible").count(), 4);
+    textos.add(await aviso.locator("summary").innerText());
   }
+  check("el aviso está localizado en los cuatro idiomas", textos.size, 4);
+  await aviso.locator("summary").press("Enter");
   // El límite incluye la etiqueta de 16 bytes de AES-GCM y se mide en UTF-8.
   const maximo = "🔒".repeat((192 * 1024 - 16) / 4);
   await campo.fill(maximo);
@@ -293,6 +302,29 @@ try {
   check("  y con la clave sigue entregándose",
     (await conClave.locator("pre").first().innerText()).trim(), "otro-secreto-distinto");
   await quinto.close();
+  await pagina.locator(".vault-head button").click();
+  await pagina.locator(".result-content[role=status]").waitFor();
+  check("al confirmar el último uso se retira el enlace", await pagina.locator(".copy-row").count(), 0);
+
+  console.log("\nCaducidad sin sondeo de red");
+  const sinRed = await navegador.newContext({ ignoreHTTPSErrors: true, storageState: sesionGuardada });
+  const reloj = await sinRed.newPage();
+  // El reloj empieza desfasado para probar la corrección con la fecha HTTP.
+  await reloj.clock.install({ time: new Date(Date.now() + 36 * 3600_000) });
+  await reloj.goto(BASE, { waitUntil: "networkidle" });
+  await componerSecreto(reloj, "prueba-efimera");
+  await reloj.locator(".copy-row input").waitFor();
+  await reloj.waitForFunction(() => {
+    const url = new URL(document.querySelector(".copy-row input").value);
+    return Array.from(document.querySelectorAll(".vault code")).some(el => el.textContent === url.pathname);
+  }, undefined, { timeout: 5000 });
+  await sinRed.setOffline(true);
+  await reloj.clock.fastForward(24 * 3600_000 + 1000);
+  await reloj.locator(".result-content[role=status]").waitFor();
+  await reloj.locator(".vault .empty").waitFor();
+  check("al caducar desaparece la URL aunque falle el sondeo", await reloj.locator(".copy-row").count(), 0);
+  check("no se muestra el registro caducado", await reloj.locator(".vault code").count(), 0);
+  await sinRed.close();
 
   console.log("\nSalir");
   await pagina.goto(`${BASE}/`, { waitUntil: "networkidle" });

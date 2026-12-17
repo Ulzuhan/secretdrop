@@ -1,9 +1,28 @@
-import { describe, expect, it } from "vitest";
-import { describeHours, describeViews, elapsedFraction, formatRemaining, timeAgo } from "./time";
+import { describe, expect, it, vi } from "vitest";
+import { describeHours, describeViews, elapsedFraction, formatRemaining, serverNow, syncServerClock, timeAgo } from "./time";
 
 const NOW = 1_800_000_000_000;
 const MIN = 60_000;
 const HOUR = 60 * MIN;
+
+it("corrige el desfase del dispositivo y conserva los milisegundos del reloj sincronizado", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(NOW + HOUR);
+    const serverDate = new Date(NOW).toUTCString();
+    syncServerClock(serverDate);
+    expect(serverNow()).toBe(NOW);
+    syncServerClock(null);
+    vi.advanceTimersByTime(250);
+    expect(serverNow()).toBe(NOW + 250);
+    vi.setSystemTime(NOW + 500);
+    syncServerClock(serverDate);
+    expect(serverNow()).toBe(NOW + 500);
+  } finally {
+    syncServerClock(new Date(NOW).toUTCString(), NOW);
+    vi.useRealTimers();
+  }
+});
 
 describe("formatRemaining", () => {
   it("dice expirado cuando ya pasó", () => {

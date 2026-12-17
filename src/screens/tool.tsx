@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../lib/i18n";
 import type { Message } from "../lib/messages";
+import { Retention } from "../components/retention";
 import { Composer } from "../components/composer";
 import { ShareResult, type ShareableSecret } from "../components/share-result";
 import { Vault } from "../components/vault";
@@ -16,15 +17,22 @@ const errors: Partial<Record<number, Message>> = {
  * La herramienta: crear un secreto y ver los que siguen vivos. Todo el
  * cifrado ocurre aquí, en `createOne`, antes de que salga una sola petición.
  */
-export function Tool() {
+export function Tool({ hosted }: { hosted: boolean }) {
   const { t } = useI18n();
   const [secret, setSecret] = useState("");
   const [ttl, setTtl] = useState(24);
   const [views, setViews] = useState(1);
   const [encrypting, setEncrypting] = useState(false);
   const [error, setError] = useState<Message | null>(null);
-  const [result, setResult] = useState<ShareableSecret | null>(null);
-  const vault = useVault();
+  const [result, setResult] = useState<ShareableSecret | "inactive" | null>(null);
+  const onInactive = useCallback(() => setResult("inactive"), []);
+  // Una lista posterior a la creación puede confirmar que ya se usó la
+  // última lectura. Soltar también la URL completa que estaba en memoria.
+  const reconcile = useCallback((live: SecretSummary[]) => {
+    setResult(current => current && current !== "inactive" && !live.some(s => s.id === current.id)
+      ? "inactive" : current);
+  }, []);
+  const vault = useVault(reconcile);
 
   const createOne = useCallback(async () => {
     if (!secret.trim() || encrypting) return;
@@ -72,7 +80,7 @@ export function Tool() {
       </div>
 
       {result ? (
-        <ShareResult secret={result} onReset={reset} />
+        <ShareResult secret={result} onReset={reset} onInactive={onInactive} />
       ) : (
         <Composer
           secret={secret} ttl={ttl} views={views} encrypting={encrypting} error={error}
@@ -81,13 +89,14 @@ export function Tool() {
         />
       )}
 
+      <Retention hosted={hosted} />
       <Vault items={vault.items} error={vault.error} refreshing={vault.refreshing} onRefresh={() => void vault.refresh()} />
     </main>
   );
 }
 
 /** El listado, con sondeo cada diez segundos mientras la pestaña se ve. */
-function useVault() {
+function useVault(reconcile: (items: SecretSummary[]) => void) {
   const [items, setItems] = useState<SecretSummary[] | null>(null);
   const [error, setError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -100,6 +109,7 @@ function useVault() {
     try {
       const next = await listSecrets();
       if (current !== version.current) return;
+      reconcile(next);
       setItems(next);
       setError(false);
     } catch {
@@ -108,14 +118,19 @@ function useVault() {
     } finally {
       if (current === version.current) setRefreshing(false);
     }
-  }, []);
+  }, [reconcile]);
 
   useEffect(() => {
     const kickoff = setTimeout(() => void refresh(true), 0);
     const poll = setInterval(() => {
       if (document.visibilityState === "visible") void refresh(true);
     }, 10_000);
+    const resume = () => {
+      if (document.visibilityState === "visible") void refresh(true);
+    };
+    document.addEventListener("visibilitychange", resume);
     return () => {
+      document.removeEventListener("visibilitychange", resume);
       clearTimeout(kickoff);
       clearInterval(poll);
     };

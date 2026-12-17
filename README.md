@@ -84,7 +84,7 @@ can be cut off mid-response after the secret has already been spent.
 | `SECRETDROP_STORE_DIR` | Default `.secretdrop-store`; image uses `/data`, dev script uses `.local/data`. |
 | `SECRETDROP_MAX_STORE_BYTES` | Storage quota, default 100 MiB. |
 | `SECRETDROP_MAX_ACTIVE_SECRETS` | Record quota, default 1000; retained tombstones also count. |
-| `SECRETDROP_PUBLIC_HOST` | Optional canonical host for origin checks and public metadata. |
+| `SECRETDROP_PUBLIC_HOST` | Canonical host for origin checks and public metadata. Only the configured KaiCorp host displays its hosted backup notice. |
 | `SECRETDROP_INSECURE_COOKIES` | Set to `1` **only for local HTTP**; secure by default. |
 | `KAICORP_FOOTER_LINKS` | Set to `on` to show sibling-service links. |
 | `HOSTNAME` / `PORT` | Bind address and port. Dev binds loopback; image uses port 3461. |
@@ -94,10 +94,12 @@ can be cut off mid-response after the secret has already been spent.
 - View budget: 1–10, default 1. Expiry: 1–168 hours, default 24.
 - The HTML viewer does not access the store. Without a fragment key, the client does not consume a secret either. **Opening a full link does consume it.**
 - The last view burns before delivery. A failed response can therefore spend a view; delivery is not an acknowledgement protocol.
+- New reads stop at the expiry timestamp. A sweep runs before startup completes and every minute while the process is running. An expired message can also be removed on access, by authenticated cleanup or when reclaiming quota. Failed deletions are retried.
+- A spent link retains its usage record for seven days after the final view, until cleanup. This record contains no ciphertext or IV.
 - Listings contain only the account's live metadata, never ciphertext or another account's identifiers. The index is rebuilt before serving requests.
 - OIDC back-channel logout persists revocations. Removing a provider permission without a valid notification does not immediately invalidate an issued cookie; its expiry remains the fallback bound.
 - A restart does not truncate a delivery: the server drains in-flight requests before exiting, provided the runtime allows the stop budget above.
-- Never restore old payloads or revocation files to roll back code: this can resurrect consumed secrets or revoked sessions.
+- Exclude messages from backups and pre-deployment snapshots. The only eligible store file is `revocaciones.json`, which contains session revocations. Keep the current store when rolling back code. If the volume is lost, active links are lost too. Follow the [recovery procedure](DEPLOYMENT.md#datos-copias-y-recuperación) before accepting new traffic.
 
 [CONTRATOS.md](CONTRATOS.md) records the compatibility and security contracts.
 

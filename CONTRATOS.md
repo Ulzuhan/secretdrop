@@ -63,8 +63,10 @@ límite de 1000 y para los 100 MiB. Y suma **bytes en disco** de lo existente
 contra el **JSON compacto** del registro nuevo. «1000 secretos activos» no
 describe lo que hace el código.
 
-Esto se documenta, no se toca: corregirlo cambia cuándo alguien recibe un 507,
-y es una decisión aparte de este port.
+Se mantienen las dos medidas y el cómputo de las lápidas. Si se alcanza
+algún límite se ejecuta una limpieza y se vuelve a calcular la cuota una
+vez antes de responder 507. Un registro pendiente de limpieza puede liberar
+espacio en ese mismo intento. Una lápida reciente sigue contando.
 
 ## Lo que está congelado
 
@@ -76,13 +78,24 @@ criptograma hasta 256 Ki caracteres, iv hasta 256.
 |---|---|
 | vivo | 200 con criptograma, cuenta la vista, quema en el último uso |
 | ya quemado / lápida | 410 |
-| caducado | 410 |
+| caducado | 410 si todavía está registrado, 404 una vez eliminado |
 | heredado sin `owner` | 200; su enlace vive, pero no sale en ningún listado |
 | id desconocido o con forma inválida | 404 |
 | no se puede consumir con seguridad | 503 |
 
 Una lápida es un registro `burned` **sin criptograma**, con `burnedAt`, que se
-conserva siete días para poder responder «ya se usó» en vez de «no existe».
+conserva hasta el primer barrido o acceso a partir de los siete días desde
+`burnedAt`. La caducidad original no acorta esa retención. Una lápida
+heredada sin fecha de consumo sigue siendo elegible para la purga.
+
+Un registro vivo admite lecturas únicamente con `now < expiresAt` en
+milisegundos. La caducidad de acceso es independiente de la retirada del
+fichero. El arranque, el barrido cada minuto, la limpieza autenticada y
+el reintento de cuota aplican el mismo criterio y se serializan entre sí.
+El proceso espera al trabajador durante la parada. La limpieza no incluye
+las revocaciones ni recorre enlaces simbólicos. Un fallo de borrado se
+reintenta sin entregar el mensaje. El registro agregado de errores omite
+identificadores, rutas y contenido.
 
 **Sesión** — cookie `secretdrop_session`, carga base64url firmada con
 HMAC-SHA256, `sub`, `email`, `name` opcional, `iat` y `exp` en milisegundos.

@@ -1,7 +1,9 @@
 /**
- * La API, tipada. Sólo viaja criptograma: la clave y el texto claro no pasan
+ * La API recibe el criptograma y los metadatos. La clave y el texto claro no pasan
  * por aquí jamás.
  */
+
+import { syncServerClock } from "./time";
 
 export interface SecretSummary {
   id: string;
@@ -46,7 +48,9 @@ export async function listSecrets(): Promise<SecretSummary[]> {
   const res = await fetch("/api/secrets", { headers: { accept: "application/json" } });
   if (!res.ok) throw await errorOf(res, "Could not load your secrets");
   const data = await res.json();
-  return Array.isArray(data?.secrets) ? data.secrets : [];
+  if (!Array.isArray(data?.secrets)) throw new Error("Invalid secret list");
+  syncServerClock(res.headers.get("date"));
+  return data.secrets;
 }
 
 export async function createSecret(body: {
@@ -61,6 +65,7 @@ export async function createSecret(body: {
     body: JSON.stringify(body),
   });
   if (!res.ok) throw await errorOf(res, "Could not create the secret");
+  syncServerClock(res.headers.get("date"));
   return res.json();
 }
 
