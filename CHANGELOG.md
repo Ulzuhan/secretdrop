@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.12 — 2026-12-17
+
+- Stop new reads at the expiry timestamp. Sweep expired records at startup and
+  every minute. Keep spent usage records without ciphertext or IV for seven
+  days after the final read, until cleanup.
+- Remove expired and spent links from the dashboard, including after the
+  browser wakes or the local clock differs from server time.
+- Explain read limits, automatic removal and hosted backup retention in
+  English, Spanish, French and German. Existing link and store formats remain
+  compatible. Keep the current data volume when changing versions.
+
 ## 0.9.11 — 2026-12-16
 
 - Open the StatusDrop dashboard from the app switcher. Keep System status on
