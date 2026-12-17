@@ -53,6 +53,7 @@ var (
 	ErrBurned   = errors.New("burned")
 	ErrStorage  = errors.New("storage_error")
 	ErrQuota    = errors.New("quota")
+	ErrConflict = errors.New("creation_conflict")
 )
 
 type Store struct {
@@ -241,6 +242,60 @@ func (s *Store) Consume(id string) (Meta, error) {
 func (s *Store) Create(meta Meta) error {
 	s.createMu.Lock()
 	defer s.createMu.Unlock()
+	return s.createLocked(meta, 0)
+}
+
+// CreateOnce usa el propio registro como recibo. Bajo createMu, dos envíos
+// concurrentes no pueden crear dos secretos. El permiso firmado vence antes
+// de la caducidad mínima del mensaje y de la purga de cualquier lápida.
+func (s *Store) CreateOnce(meta Meta, until int64) (Meta, error) {
+	s.createMu.Lock()
+	defer s.createMu.Unlock()
+	if !ValidID(meta.ID) || meta.Owner == "" {
+		return Meta{}, ErrStorage
+	}
+	if until <= s.now().UnixMilli() || until >= meta.ExpiresAt {
+		return Meta{}, ErrExpired
+	}
+
+	// Comprobar el recibo ANTES de la cuota. Un reintento no escribe,
+	// no prolonga el plazo y no reinicia lecturas, ni con el disco lleno.
+	lock := s.lockFor(meta.ID)
+	lock.Lock()
+	info, err := os.Lstat(filepath.Join(s.dir, meta.ID))
+	if !os.IsNotExist(err) {
+		defer lock.Unlock()
+		if err != nil || !info.IsDir() {
+			return Meta{}, ErrStorage
+		}
+		old, err := s.load(meta.ID)
+		if err != nil {
+			return Meta{}, ErrStorage
+		}
+		if old.Owner != meta.Owner {
+			return Meta{}, ErrConflict
+		}
+		if old.Burned || old.ViewCount >= old.MaxViews {
+			return Meta{}, ErrBurned
+		}
+		if now := s.now().UnixMilli(); old.ExpiresAt <= now || until <= now {
+			return Meta{}, ErrExpired
+		}
+		if old.Ciphertext != meta.Ciphertext || old.IV != meta.IV || old.MaxViews != meta.MaxViews ||
+			old.ExpiresAt-old.CreatedAt != meta.ExpiresAt-meta.CreatedAt {
+			return Meta{}, ErrConflict
+		}
+		return old, nil
+	}
+	// La limpieza por cuota puede necesitar este mismo bloqueo.
+	lock.Unlock()
+	if err := s.createLocked(meta, until); err != nil {
+		return Meta{}, err
+	}
+	return meta, nil
+}
+
+func (s *Store) createLocked(meta Meta, until int64) error {
 	if !ValidID(meta.ID) {
 		return ErrStorage
 	}
@@ -260,6 +315,9 @@ func (s *Store) Create(meta Meta) error {
 	lock := s.lockFor(meta.ID)
 	lock.Lock()
 	defer lock.Unlock()
+	if until != 0 && s.now().UnixMilli() >= until {
+		return ErrExpired
+	}
 	if _, err := os.Lstat(filepath.Join(s.dir, meta.ID)); !os.IsNotExist(err) {
 		return ErrStorage // nunca reemplazar otro id, ni seguir un enlace
 	}

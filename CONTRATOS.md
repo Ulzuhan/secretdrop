@@ -205,11 +205,26 @@ Es el único hallazgo de esta tanda que no da la cara solo, y por eso tiene
 comprobación propia en la suite.
 
 **Abrir un enlace no puede gastar el secreto.** `/v/<id>` no lee ni toca el
-almacén: el consumo es la petición explícita del visor a `/api/secrets/<id>`, y
-sin clave en el fragmento no llega a hacerla. La suite abre el visor tres veces
-y comprueba que la primera lectura sigue siendo la primera. Es la comprobación
-que más importa de todas: el día que se rompa, nadie lo verá hasta que alguien
-pierda un secreto porque un previsualizador de mensajería abrió su enlace.
+almacén. El navegador exige los 32 bytes de clave en base64url canónico sin
+relleno y una acción explícita del destinatario. Al confirmar, retira el
+fragmento de la entrada actual antes de solicitar el criptograma. Volver o
+recargar no vuelve a pedirlo. Una clave válida de otro enlace sólo se detecta
+al descifrar, cuando la lectura ya cuenta.
+
+**Repetir una creación sin duplicarla.** La interfaz autenticada solicita un
+permiso en `POST /api/creation-tickets`. El permiso identifica una cuenta, un
+ID aleatorio del servidor y una fecha límite a 15 minutos. No crea registros.
+El navegador envía `PUT /api/secrets/<id>` con `Idempotency-Key` y el mismo
+JSON cifrado que admite el POST anterior. Una respuesta perdida se recupera
+con exactamente los mismos datos y permiso, desde la misma pestaña.
+
+La primera escritura fija la caducidad. Repetirla devuelve la confirmación
+inicial sin restablecer lecturas ni pasar de nuevo por cuota. El servidor
+rechaza cambios de contenido, IV, plazo o límite con 409 y permisos ajenos
+con 403. Devuelve 410 si el permiso caducó o el secreto se agotó. El permiso
+vence antes del plazo mínimo de una hora y de la purga de lápidas. No se
+guardan permisos ni se modifica el formato del almacén. El POST original
+sigue disponible para clientes anteriores y cada POST crea un enlace nuevo.
 
 Y tres cosas que el port dejó escritas porque se descubrieron rompiéndose:
 

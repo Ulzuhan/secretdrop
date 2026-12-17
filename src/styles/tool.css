@@ -52,6 +52,15 @@ kbd { border-radius: 5px; border: 1px solid var(--stroke); min-width: 23px; text
 }
 .seg-opt:hover { background: var(--tint); color: var(--text) }
 .seg-opt[aria-checked=true] { color: var(--accent); background: var(--tint); border-color: var(--edge); font-weight: 690 }
+.recovery {
+  display: flex; gap: 10px; align-items: flex-start;
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--accent) 33%, transparent);
+  border-radius: 12px; margin-bottom: 15px; padding: 13px; font-size: 14px; line-height: 1.5;
+}
+.recovery svg { flex: none; margin-top: 2px; color: var(--accent) }
+.recovery p { font-size: inherit; line-height: inherit; margin-top: 3px }
+.settings .primary + .edit-draft { margin-top: 9px }
 .settings .summary { border-top: 1px solid var(--line); margin-block: 19px 17px; padding-top: 17px; flex: 1 }
 .vault { margin-top: 36px }
 .vault-head { margin-bottom: 16px }

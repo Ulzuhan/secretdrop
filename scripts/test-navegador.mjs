@@ -79,6 +79,9 @@ const idp = createHttpServer((req, res) => {
 });
 await new Promise((listo) => idp.listen(Number(PUERTO_IDP), "127.0.0.1", listo));
 
+// Fallo único después de confirmar el PUT en el servidor de pruebas.
+let perderConfirmacion = false;
+
 // ── Y el HTTPS de delante, para que las cookies puedan ser `Secure` ──
 const proxy = createHttpsServer(
   { cert: readFileSync(CERT), key: readFileSync(LLAVE) },
@@ -87,6 +90,12 @@ const proxy = createHttpsServer(
       { host: "127.0.0.1", port: Number(PUERTO_APP), path: req.url, method: req.method,
         headers: { ...req.headers, "x-forwarded-proto": "https" } },
       (respuesta) => {
+        if (perderConfirmacion && req.method === "PUT" && respuesta.statusCode === 200) {
+          perderConfirmacion = false;
+          respuesta.resume();
+          respuesta.on("end", () => res.writeHead(502, { "Cache-Control": "no-store" }).end());
+          return;
+        }
         res.writeHead(respuesta.statusCode ?? 502, respuesta.headers);
         respuesta.pipe(res);
       }
@@ -260,24 +269,36 @@ try {
   const salidasVisor = [];
   visor.on("request", (r) => salidasVisor.push(r.url()));
   await visor.goto(enlace, { waitUntil: "networkidle" });
+  await visor.locator(".sealed button").waitFor();
+  check("el visor espera antes de consumir", salidasVisor.some(u => u.includes("/api/secrets/")), false);
+  await visor.locator(".sealed button").press("Enter");
   await visor.waitForSelector("pre", { timeout: 15_000 });
   check("descifra el secreto", (await visor.locator("pre").first().innerText()).trim() === TEXTO_CLARO, true);
   for (const lang of ["es", "fr", "de", "en"]) {
     await idioma(visor, lang);
-    check(`visor en ${lang} sin perder la clave`, visor.url() === enlace, true);
+    check(`visor en ${lang} sin exponer la clave`, new URL(visor.url()).hash, "");
+    check("el cambio de idioma conserva el texto", await visor.locator("pre").textContent() === TEXTO_CLARO, true);
   }
   check("el idioma no consume otra lectura",
     salidasVisor.filter(u => new URL(u).pathname.startsWith("/api/secrets/")).length, 1);
   check("  sin cookie de sesión", (await otro.cookies()).some((c) => c.name === "secretdrop_session"), false);
   check("  y la clave no llegó al servidor",
     salidasVisor.some((u) => u.includes(clave)), false);
+  check("sólo se guarda una marca al cerrar", await visor.evaluate(() => history.state), { secretClosed: true });
+  await visor.locator(".decrypted a.btn").click();
+  await visor.locator(".landing").waitFor();
+  await visor.goBack({ waitUntil: "domcontentloaded" });
+  await visor.locator(".ending a").waitFor();
+  check("volver atrás no recupera el texto", await visor.locator("pre").count(), 0);
+  check("volver atrás no pide otra lectura", salidasVisor.filter(u => u.includes("/api/secrets/")).length, 1);
   await otro.close();
 
   console.log("\nUna sola vez");
   const tercero = await nuevoContexto();
   const repetido = await tercero.newPage();
   await repetido.goto(enlace, { waitUntil: "networkidle" });
-  await repetido.waitForSelector("text=/burned|expired|went wrong/i", { timeout: 15_000 });
+  await repetido.locator(".sealed button").click();
+  await repetido.waitForSelector("text=/burned/i", { timeout: 15_000 });
   check("la segunda vez ya no entrega nada", await repetido.locator("pre").count(), 0);
   await tercero.close();
 
@@ -290,14 +311,23 @@ try {
 
   const cuarto = await nuevoContexto();
   const desnudo = await cuarto.newPage();
+  let lecturas = 0;
+  desnudo.on("request", r => { if (r.url().includes("/api/secrets/")) lecturas++; });
   await desnudo.goto(sinClave, { waitUntil: "networkidle" });
   check("sin clave no enseña nada", await desnudo.locator("pre").count(), 0);
+  for (const claveRota of [segundo.slice(0, -1), segundo + "=", sinClave + "#" + "A".repeat(42) + "B"]) {
+    await desnudo.goto(claveRota, { waitUntil: "networkidle" });
+    await desnudo.locator(".ending a").waitFor();
+    check("enlace inválido sin botón de lectura", await desnudo.locator(".sealed button").count(), 0);
+  }
+  check("ninguna clave rota consume el secreto", lecturas, 0);
   await cuarto.close();
 
   // Y con la clave sigue estando: abrir sin clave no lo ha gastado.
   const quinto = await nuevoContexto();
   const conClave = await quinto.newPage();
   await conClave.goto(segundo, { waitUntil: "networkidle" });
+  await conClave.locator(".sealed button").click();
   await conClave.waitForSelector("pre", { timeout: 15_000 });
   check("  y con la clave sigue entregándose",
     (await conClave.locator("pre").first().innerText()).trim(), "otro-secreto-distinto");
@@ -305,6 +335,38 @@ try {
   await pagina.locator(".vault-head button").click();
   await pagina.locator(".result-content[role=status]").waitFor();
   check("al confirmar el último uso se retira el enlace", await pagina.locator(".copy-row").count(), 0);
+
+  console.log("\nConfirmación perdida y creación repetida");
+  await pagina.locator(".result-content > button").click();
+  let permisos = 0;
+  const envios = [];
+  pagina.on("request", r => {
+    if (r.url().endsWith("/api/creation-tickets")) permisos++;
+    if (r.method() === "PUT") envios.push([r.url(), r.headers()["idempotency-key"], r.postData()]);
+  });
+  await campo.fill(TEXTO_CLARO);
+  perderConfirmacion = true;
+  await campo.press("Control+Enter");
+  await pagina.locator(".settings .recovery").waitFor();
+  check("el borrador está protegido", await campo.isEditable(), false);
+  const guardado = new URL(envios[0][0]).pathname.split("/").pop();
+  await pagina.locator(".vault code").filter({ hasText: guardado }).waitFor({ timeout: 5_000 });
+  check("la lista se actualiza aun sin confirmación", await pagina.locator(".vault code").count(), 2);
+  check("el permiso se usa una vez al crear", permisos, 1);
+  await idioma(pagina, "es");
+  await pagina.locator("button[type=submit]").click();
+  const recuperado = await pagina.locator(".copy-row input").inputValue();
+  check("reintentar no crea otro permiso", permisos, 1);
+  check("dos escrituras idénticas", envios.length === 2 && !!envios[0][1] &&
+    JSON.stringify(envios[0]) === JSON.stringify(envios[1]), true);
+  check("un único enlace", envios[0][0].endsWith("/" + new URL(recuperado).pathname.split("/").pop()), true);
+  const lector = await nuevoContexto();
+  const entrega = await lector.newPage();
+  await entrega.goto(recuperado);
+  await entrega.locator(".sealed button").click();
+  check("la clave recuperada descifra el mensaje", await entrega.locator("pre").textContent() === TEXTO_CLARO, true);
+  await lector.close();
+  await idioma(pagina, "en");
 
   console.log("\nCaducidad sin sondeo de red");
   const sinRed = await navegador.newContext({ ignoreHTTPSErrors: true, storageState: sesionGuardada });

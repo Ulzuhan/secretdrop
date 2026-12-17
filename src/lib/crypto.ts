@@ -16,6 +16,14 @@ export function generateKey(): string {
   return base64UrlEncode(keyBytes);
 }
 
+/** Only accept the unpadded, canonical encoding emitted by generateKey.
+ * The length check also rules out truncated keys of a valid shorter AES size.
+ * Check the unused base64 bits before a read can reach the server. */
+export function validKey(fragment: string): boolean {
+  if (fragment.length !== 43 || !/^[A-Za-z0-9_-]+$/.test(fragment)) return false;
+  return base64UrlEncode(base64UrlDecode(fragment)) === fragment;
+}
+
 // ─── Encryption ────────────────────────────────────────────────────
 export interface EncryptedPayload {
   ciphertext: string; // base64
