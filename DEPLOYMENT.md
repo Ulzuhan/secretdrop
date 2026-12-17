@@ -10,6 +10,19 @@ SecretDrop debe ejecutarse como **una sola instancia** detrás de un proxy TLS. 
 
 El contenedor corre sin root, sin capacidades, con raíz de solo lectura y un volumen persistente en `/data`. Los límites predeterminados son 100 MiB y 1000 registros (incluidas las lápidas retenidas); ajústalos con `SECRETDROP_MAX_STORE_BYTES` y `SECRETDROP_MAX_ACTIVE_SECRETS`.
 
+## Reintentos de creación
+
+El proxy debe admitir `POST /api/creation-tickets` y `PUT /api/secrets/<id>`,
+conservar la cabecera `Idempotency-Key` y excluirla de los registros. No
+almacenes en caché las respuestas de la API. La sesión y el permiso de
+creación dependen de `SECRETDROP_SESSION_SECRET`. Mantén su valor durante
+un reinicio normal para que la recuperación siga funcionando. Al rotarlo,
+las sesiones y los permisos pendientes dejan de ser válidos.
+
+La API anterior sigue disponible. Si se vuelve a una imagen sin las nuevas
+rutas, el cliente nuevo no convierte un reintento en otro POST. Los enlaces
+creados siguen siendo compatibles con el formato anterior.
+
 ## Parada ordenada
 
 Al recibir `SIGTERM` el proceso deja de admitir conexiones y **espera** hasta

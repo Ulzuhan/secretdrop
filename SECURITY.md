@@ -22,9 +22,16 @@ bounty.
   key from Web Crypto. The server receives the ciphertext, the IV and the
   metadata — never the plaintext, never the key.
 - **The key travels in the URL fragment**, which browsers do not send to
-  servers. The whole link is therefore the secret; half of it is useless.
-- **Reading consumes.** Fetching the ciphertext spends a view even if the
-  decryption afterwards fails: delivery is not an acknowledgement protocol.
+  servers. Treat the entire link as confidential. The viewer validates the
+  canonical 32-byte encoding locally and waits for an explicit reveal before
+  removing the fragment from the current history entry and requesting data.
+  Previously copied URLs can still contain the key.
+- **Reading consumes.** Fetching ciphertext spends a view even if delivery
+  fails or a well-formed key turns out to belong to another message.
+- **Creation retries** require an authenticated session and a signed, single-ID
+  permission valid for 15 minutes. Its signature binds the account, ID and
+  deadline. Keep the header out of logs. The tab keeps the recovery key in
+  memory. The server reuses the existing record without resetting its limits.
 - **The last view burns before it is served.** A tombstone without ciphertext is
   persisted first. The usage record is eligible for deletion after seven days.
 - **Expiry blocks access immediately.** Cleanup runs at startup and once per

@@ -91,6 +91,8 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/secrets", s.listar)
 	mux.HandleFunc("POST /api/secrets", s.crear)
+	mux.HandleFunc("POST /api/creation-tickets", s.ticketCreacion)
+	mux.HandleFunc("PUT /api/secrets/{id}", s.crear)
 	mux.HandleFunc("GET /api/secrets/{id}", s.consumir)
 	mux.HandleFunc("POST /api/cleanup", s.limpiar)
 	mux.HandleFunc("GET /api/auth/login", s.login)
@@ -322,7 +324,7 @@ func (s *Server) visor(w http.ResponseWriter, r *http.Request) {
 // existía: daba 404.
 //
 // `/v/` se prohíbe porque el identificador de esas URL ES la credencial y
-// abrirlas consume el secreto.
+// permite solicitar el criptograma al servidor.
 func (s *Server) robots(w http.ResponseWriter, r *http.Request) {
 	cuerpo := "User-Agent: *\nAllow: /\nDisallow: /v/\nDisallow: /api/\n\n"
 	if base := s.canonica("/"); base != "" {
@@ -475,13 +477,64 @@ func tipoJSON(tipo string) bool {
 	return resto == "" || strings.HasPrefix(resto, ";")
 }
 
-func (s *Server) crear(w http.ResponseWriter, r *http.Request) {
+const retryWindow = 15 * time.Minute
+
+// El permiso no reserva espacio ni recibe texto o clave. Su emisión comparte
+// el límite del POST original. Una respuesta perdida aquí no deja mensajes.
+func (s *Server) ticketCreacion(w http.ResponseWriter, r *http.Request) {
+	if !s.mismoOrigen(r) {
+		escribirJSON(w, http.StatusForbidden, map[string]any{"error": "Forbidden"})
+		return
+	}
 	if s.limitar(w, r, "create:", 60, time.Hour) {
 		return
 	}
 	cuenta := s.exigirCuenta(w, r)
 	if cuenta == nil {
 		return
+	}
+	id, err := store.NewID()
+	if err != nil {
+		escribirJSON(w, http.StatusInternalServerError, map[string]any{"error": "Failed to issue ticket"})
+		return
+	}
+	until := s.now().Add(retryWindow).UnixMilli()
+	escribirJSON(w, http.StatusOK, map[string]any{
+		"id": id, "ticket": s.verifier.CreationTicket(cuenta.Sub, id, until), "retryUntil": until,
+	})
+}
+
+func (s *Server) crear(w http.ResponseWriter, r *http.Request) {
+	retryable := r.Method == http.MethodPut
+	if retryable {
+		if !s.mismoOrigen(r) {
+			escribirJSON(w, http.StatusForbidden, map[string]any{"error": "Forbidden"})
+			return
+		}
+		if s.limitar(w, r, "write:", 180, time.Hour) {
+			return
+		}
+	} else if s.limitar(w, r, "create:", 60, time.Hour) {
+		return
+	}
+	cuenta := s.exigirCuenta(w, r)
+	if cuenta == nil {
+		return
+	}
+	id := r.PathValue("id")
+	var until int64
+	if retryable {
+		var ok bool
+		until, ok = s.verifier.CreationDeadline(cuenta.Sub, id, r.Header.Get("Idempotency-Key"))
+		if !ok || !store.ValidID(id) || len(r.Header.Values("Idempotency-Key")) != 1 {
+			escribirJSON(w, http.StatusForbidden, map[string]any{"error": "Invalid creation ticket"})
+			return
+		}
+		now := s.now()
+		if until <= now.UnixMilli() || until > now.Add(retryWindow).UnixMilli() {
+			escribirJSON(w, http.StatusGone, map[string]any{"error": "Creation ticket expired"})
+			return
+		}
 	}
 	crudo, err := io.ReadAll(io.LimitReader(r.Body, maxCuerpo+1))
 	if err != nil || len(crudo) > maxCuerpo {
@@ -521,17 +574,28 @@ func (s *Server) crear(w http.ResponseWriter, r *http.Request) {
 	vistas := enRango(cuerpo["maxViews"], 1, 10, 1)
 
 	ahora := s.now().UnixMilli()
-	id, err := store.NewID()
-	if err != nil {
-		escribirJSON(w, http.StatusInternalServerError, map[string]any{"error": "Failed to create secret"})
-		return
+	if !retryable {
+		id, err = store.NewID()
+		if err != nil {
+			escribirJSON(w, http.StatusInternalServerError, map[string]any{"error": "Failed to create secret"})
+			return
+		}
 	}
 	meta := store.Meta{
 		ID: id, Ciphertext: ciphertext, IV: iv, Owner: cuenta.Sub,
 		ExpiresAt: ahora + ttl*3600_000, MaxViews: int(vistas), ViewCount: 0,
 		CreatedAt: ahora, Burned: false,
 	}
-	switch err := s.store.Create(meta); {
+	if retryable {
+		meta, err = s.store.CreateOnce(meta, until)
+	} else {
+		err = s.store.Create(meta)
+	}
+	switch {
+	case errors.Is(err, store.ErrConflict):
+		escribirJSON(w, http.StatusConflict, map[string]any{"error": "Creation request changed"})
+	case errors.Is(err, store.ErrExpired), errors.Is(err, store.ErrBurned):
+		escribirJSON(w, http.StatusGone, map[string]any{"error": "Creation no longer available"})
 	case errors.Is(err, store.ErrQuota):
 		escribirJSON(w, http.StatusInsufficientStorage, map[string]any{"error": "Secret store is full"})
 	case err != nil:

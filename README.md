@@ -14,7 +14,7 @@ Passwords, API keys and one-off credentials do not belong in chat history. Secre
 
 1. The browser encrypts with AES-256-GCM and a random 256-bit key using Web Crypto.
 2. Go receives ciphertext, IV and metadata. The key stays in the URL fragment: `/v/<id>#<key>`, which browsers do not send in HTTP requests.
-3. The recipient's browser fetches the ciphertext and decrypts it locally. This fetch **consumes a view**, even if decryption later fails.
+3. The recipient’s browser checks the fragment format locally. Choosing **Reveal secret** removes the fragment from the current history entry and requests the ciphertext. That request consumes a view even if delivery or decryption later fails.
 4. On the last permitted view, the server persists a tombstone without ciphertext before returning the encrypted payload. A second reader cannot reuse that view.
 
 There are no third-party analytics or database services. Encryption protects stored content, not a compromised browser or a server that delivers malicious JavaScript. Treat the **full link** as a secret; do not paste it into logs or support tickets.
@@ -92,7 +92,9 @@ can be cut off mid-response after the secret has already been spent.
 ## Contracts that matter
 
 - View budget: 1–10, default 1. Expiry: 1–168 hours, default 24.
-- The HTML viewer does not access the store. Without a fragment key, the client does not consume a secret either. **Opening a full link does consume it.**
+- Opening the viewer, reloading it or navigating back does not request the ciphertext. A missing, truncated or malformed key blocks the reveal action. A different well-formed key can only be detected during decryption.
+- Keep the original link for any further reads. Once you leave the message, the viewer clears the text. Reopen the original link and choose **Reveal secret** for another read, if available.
+- If creation loses its confirmation, use the retry button in the same tab within 15 minutes of starting the attempt. The browser reuses its encryption key and the original encrypted request. Leaving or reloading the page discards that recovery information. Editing the draft starts a separate creation.
 - The last view burns before delivery. A failed response can therefore spend a view; delivery is not an acknowledgement protocol.
 - New reads stop at the expiry timestamp. A sweep runs before startup completes and every minute while the process is running. An expired message can also be removed on access, by authenticated cleanup or when reclaiming quota. Failed deletions are retried.
 - A spent link retains its usage record for seven days after the final view, until cleanup. This record contains no ciphertext or IV.

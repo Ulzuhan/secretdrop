@@ -1,13 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { serverNow } from "../lib/time";
 import { useI18n } from "../lib/i18n";
 import type { Message } from "../lib/messages";
 import { Retention } from "../components/retention";
 import { Composer } from "../components/composer";
 import { ShareResult, type ShareableSecret } from "../components/share-result";
 import { Vault } from "../components/vault";
-import { ApiError, createSecret, listSecrets, type SecretSummary } from "../lib/api";
+import {
+  ApiError, createSecret, listSecrets, requestTicket, type CreationTicket, type EncryptedRequest, type SecretSummary,
+} from "../lib/api";
 import { encryptSecret, generateKey } from "../lib/crypto";
 import { Icon } from "../ui/icons";
+
+type Attempt = { key: string; body: EncryptedRequest; permit: CreationTicket };
 
 const errors: Partial<Record<number, Message>> = {
   401: "session", 413: "limit", 429: "rate", 507: "full",
@@ -34,33 +40,121 @@ export function Tool({ hosted }: { hosted: boolean }) {
   }, []);
   const vault = useVault(reconcile);
 
-  const createOne = useCallback(async () => {
-    if (!secret.trim() || encrypting) return;
+  // Sólo la pestaña que inició el envío puede reconstruir el enlace. Nunca
+  // persistir el borrador, la clave o el permiso en el historial o en disco.
+  const active = useRef<AbortController | null>(null);
+  const pending = useRef<Attempt | null>(null);
+  const [retryUntil, setRetryUntil] = useState<number | null>(null);
+
+  const forgetAttempt = useCallback(() => {
+    pending.current = null;
+    setRetryUntil(null);
+  }, []);
+
+  useEffect(() => {
+    if (!retryUntil || encrypting) return;
+    const expire = () => {
+      if (active.current || pending.current?.permit.retryUntil !== retryUntil) return;
+      forgetAttempt();
+      setError("retryEnded");
+    };
+    const resume = () => {
+      if (serverNow() >= retryUntil) expire();
+    };
+    const timer = window.setTimeout(expire, Math.max(0, retryUntil - serverNow()));
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      window.clearTimeout(timer);
+    };
+  }, [retryUntil, encrypting, forgetAttempt]);
+
+  useEffect(() => {
+    function discard() {
+      active.current?.abort();
+      active.current = null;
+      flushSync(() => {
+        forgetAttempt();
+        setEncrypting(false);
+        setSecret("");
+        setError(null);
+        setResult(null);
+      });
+    }
+    window.addEventListener("pagehide", discard);
+    return () => {
+      window.removeEventListener("pagehide", discard);
+      active.current?.abort();
+      active.current = null;
+      pending.current = null;
+    };
+  }, [forgetAttempt]);
+
+  async function createOne() {
+    if (!secret.trim() || active.current || result || error === "retryEnded") return;
+    let attempt = pending.current;
+    if (attempt && serverNow() >= attempt.permit.retryUntil) {
+      forgetAttempt();
+      setError("retryEnded");
+      return;
+    }
+    const request = new AbortController();
+    active.current = request;
+    const timeout = window.setTimeout(() => request.abort(), 20_000);
     setEncrypting(true);
     setError(null);
     try {
-      // 1. Una clave de 256 bits, sólo en este navegador.
-      const key = generateKey();
-      // 2. AES-256-GCM aquí mismo.
-      const { ciphertext, iv } = await encryptSecret(secret, key);
-      // 3. Al servidor van criptograma e IV. La clave, jamás.
-      const created = await createSecret({ ciphertext, iv, ttlHours: ttl, maxViews: views });
-      // 4. El enlace: la clave viaja en el fragmento, que el navegador no envía.
+      if (!attempt) {
+        const key = generateKey();
+        const encrypted = await encryptSecret(secret, key);
+        const permit = await requestTicket(request.signal);
+        if (active.current !== request) return;
+        attempt = { key, permit, body: { ...encrypted, ttlHours: ttl, maxViews: views } };
+      }
+      // Ante una respuesta perdida se repite esta misma escritura. La clave
+      // no forma parte del cuerpo, ni del permiso, ni de la URL de la API.
+      const created = await createSecret(attempt.body, attempt.permit, request.signal);
+      if (active.current !== request) return;
+      forgetAttempt();
       setResult({
         id: created.id,
-        url: `${window.location.origin}/v/${created.id}#${key}`,
+        url: `${window.location.origin}/v/${created.id}#${attempt.key}`,
         expiresAt: created.expiresAt,
         maxViews: created.maxViews,
       });
       setSecret("");
       void vault.refresh(true);
     } catch (err) {
+      if (active.current !== request) return;
       const status = err instanceof ApiError ? err.status : 0;
-      setError(errors[status] ?? "createFailed");
+      if (attempt && (serverNow() >= attempt.permit.retryUntil || [403, 409, 410].includes(status))) {
+        forgetAttempt();
+        setError("retryEnded");
+      } else if (attempt && (pending.current || ![400, 401, 413].includes(status))) {
+        pending.current = attempt;
+        setRetryUntil(attempt.permit.retryUntil);
+        setError(errors[status] ?? "uncertain");
+        // El servidor pudo confirmar la escritura antes de perder la respuesta.
+        // Actualizar el listado sin esperar al sondeo ni pedir el criptograma.
+        void vault.refresh(true);
+      } else {
+        setError(errors[status] ?? "createFailed");
+      }
     } finally {
-      setEncrypting(false);
+      window.clearTimeout(timeout);
+      if (active.current === request) {
+        active.current = null;
+        setEncrypting(false);
+      }
     }
-  }, [secret, ttl, views, encrypting, vault]);
+  }
+
+  function editDraft() {
+    if (active.current) return;
+    forgetAttempt();
+    setError(null);
+    requestAnimationFrame(() => document.getElementById("secret")?.focus());
+  }
 
   const reset = () => {
     requestAnimationFrame(() => document.getElementById("secret")?.focus());
@@ -84,7 +178,8 @@ export function Tool({ hosted }: { hosted: boolean }) {
       ) : (
         <Composer
           secret={secret} ttl={ttl} views={views} encrypting={encrypting} error={error}
-          onSecret={value => { setSecret(value); setError(null); }} onTtl={setTtl} onViews={setViews}
+          retryUntil={retryUntil} onEdit={editDraft}
+          onSecret={value => { forgetAttempt(); setSecret(value); setError(null); }} onTtl={setTtl} onViews={setViews}
           onSubmit={() => void createOne()}
         />
       )}

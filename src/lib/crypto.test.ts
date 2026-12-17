@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decryptSecret, encryptSecret, generateKey } from "./crypto";
+import { decryptSecret, encryptSecret, generateKey, validKey } from "./crypto";
 
 /**
  * La promesa de este servicio es que el servidor no puede leer el secreto.
@@ -14,6 +14,21 @@ import { decryptSecret, encryptSecret, generateKey } from "./crypto";
  *
  * Usa el Web Crypto del entorno, el mismo que corre en el navegador.
  */
+
+describe("validar la clave antes de pedir una lectura", () => {
+  it("acepta las claves que genera el emisor y ambos caracteres de base64url", () => {
+    for (let i = 0; i < 100; i++) expect(validKey(generateKey())).toBe(true);
+    expect(validKey("-_".repeat(21) + "8")).toBe(true);
+  });
+
+  it("rechaza recortes, relleno, bits no canónicos y caracteres ajenos", () => {
+    const prefix = "A".repeat(42);
+    for (let n = 0; n < 43; n++) expect(validKey(prefix.slice(0, n))).toBe(false);
+    for (const end of ["B", "C", "D", "=", "#", "/", "+", "%", "é", "\n", "A=", "AA", "A\n", "%41"]) {
+      expect(validKey(prefix + end)).toBe(false);
+    }
+  });
+});
 
 describe("cifrar y descifrar", () => {
   it("recupera el texto tal cual", async () => {

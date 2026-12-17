@@ -11,13 +11,15 @@ const encoder = new TextEncoder();
 const viewOptions = [1, 2, 3, 5, 10].map(value => ({ value, label: String(value) }));
 
 export function Composer({
-  secret, ttl, views, encrypting, error, onSecret, onTtl, onViews, onSubmit,
+  secret, ttl, views, encrypting, error, retryUntil, onEdit, onSecret, onTtl, onViews, onSubmit,
 }: {
   secret: string;
   ttl: number;
   views: number;
   encrypting: boolean;
   error: Message | null;
+  retryUntil: number | null;
+  onEdit: () => void;
   onSecret: (value: string) => void;
   onTtl: (value: number) => void;
   onViews: (value: number) => void;
@@ -27,7 +29,11 @@ export function Composer({
   const field = useRef<HTMLTextAreaElement>(null);
   const bytes = useMemo(() => encoder.encode(secret).length, [secret]);
   const over = bytes > MAX_BYTES;
-  const disabled = encrypting || over || !secret.trim();
+  const retry = retryUntil !== null;
+  const ended = error === "retryEnded";
+  const locked = encrypting || retry || ended;
+  const disabled = encrypting || ended || over || !secret.trim();
+  const action = retry ? (encrypting ? "recovering" : "retryCreate") : (encrypting ? "encrypting" : "submit");
   const reads = views === 1 ? t("first") : t("many", { n: views });
   const ttlOptions = [1, 6, 24, 72, 168].map(value => ({ value, label: duration(value) }));
   const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
@@ -47,7 +53,7 @@ export function Composer({
           <textarea
             ref={field} id="secret" dir="auto" value={secret} placeholder={t("placeholder")}
             autoCorrect="off" autoComplete="off" autoCapitalize="off" spellCheck={false}
-            readOnly={encrypting} aria-invalid={over} aria-describedby="size"
+            readOnly={locked} aria-invalid={over} aria-describedby="size"
             onChange={e => onSecret(e.target.value)}
             onKeyDown={e => {
               if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
@@ -72,7 +78,7 @@ export function Composer({
 
       <section className="panel settings" aria-labelledby="settings-title">
         <h2 id="settings-title"><Icon name="sliders" size={21} />{t("options")}</h2>
-        <fieldset disabled={encrypting}>
+        <fieldset disabled={locked}>
           <span id="ttl-label"><Icon name="clock" size={17} />{t("ttl")}</span>
           <Segmented labelledBy="ttl-label" value={ttl} options={ttlOptions} onChange={onTtl} />
           <span id="reads-label"><Icon name="eye" size={17} />{t("maxReads")}</span>
@@ -81,11 +87,24 @@ export function Composer({
         <p className="summary" aria-live="polite">
           <Icon name="flame" />{t("summary", { reads, time: duration(ttl) })}
         </p>
-        <button className="btn primary" type="submit" disabled={disabled} aria-keyshortcuts="Control+Enter Meta+Enter">
-          <Icon name={encrypting ? "refresh" : "lock"} className={encrypting ? "spin" : ""} />
-          {t(encrypting ? "encrypting" : "submit")}
-        </button>
-        {error && <p role="alert" className="danger">{t(error)}</p>}
+        {(retry || ended) && <div className="recovery" role="alert" id="retry-hint">
+          <Icon name={ended ? "clock" : "alert"} size={18} />
+          <div>
+            {error && <strong>{t(error)}</strong>}
+            {retry && <p>{t("retryHint", {
+              time: new Intl.DateTimeFormat(lang, { hour: "2-digit", minute: "2-digit", second: "2-digit" }).format(retryUntil),
+            })}</p>}
+          </div>
+        </div>}
+        {!ended && <button className="btn primary" type="submit" disabled={disabled}
+          aria-describedby={retry ? "retry-hint" : undefined} aria-keyshortcuts="Control+Enter Meta+Enter">
+          <Icon name={encrypting || retry ? "refresh" : "lock"} className={encrypting ? "spin" : ""} />
+          {t(action)}
+        </button>}
+        {(retry || ended) && <button type="button" className="btn edit-draft" disabled={encrypting} onClick={onEdit}>
+          {t("editDraft")}
+        </button>}
+        {error && !retry && !ended && <p role="alert" className="danger">{t(error)}</p>}
       </section>
     </form>
   );
