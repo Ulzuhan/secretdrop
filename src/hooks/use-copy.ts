@@ -1,26 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { copyText } from "../lib/clipboard";
 
-/** Copiar con estado: «copied» durante dos segundos, o «failed» si se deniega. */
-export function useCopy(): {
-  state: "idle" | "copied" | "failed";
-  copy: (text: string) => Promise<void>;
-  reset: () => void;
-} {
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current);
+// Ignore delayed permission replies after the content changes or is discarded.
+export function useCopy(value: string) {
+  const [state, set] = useState<"idle" | "copied" | "failed">("idle");
+  const count = useRef(0);
+  const busy = useRef(false);
+  const invalidate = useCallback(() => {
+    count.current++;
+    busy.current = false;
   }, []);
-
-  const copy = useCallback(async (text: string) => {
-    const ok = await copyText(text);
-    setState(ok ? "copied" : "failed");
-    if (timer.current) clearTimeout(timer.current);
-    if (ok) timer.current = setTimeout(() => setState("idle"), 2200);
-  }, []);
-
-  const reset = useCallback(() => setState("idle"), []);
+  const reset = useCallback(() => {
+    invalidate();
+    set("idle");
+  }, [invalidate]);
+  useEffect(() => {
+    reset();
+    return invalidate;
+  }, [value, reset, invalidate]);
+  useEffect(() => {
+    if (state !== "copied") return;
+    const timer = window.setTimeout(reset, 2200);
+    return () => clearTimeout(timer);
+  }, [state, reset]);
+  async function copy() {
+    if (busy.current) return;
+    busy.current = true;
+    const seq = ++count.current;
+    const ok = await copyText(value);
+    if (seq !== count.current) return;
+    busy.current = false;
+    set(ok ? "copied" : "failed");
+  }
   return { state, copy, reset };
 }

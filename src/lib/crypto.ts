@@ -24,6 +24,11 @@ export function validKey(fragment: string): boolean {
   return base64UrlEncode(base64UrlDecode(fragment)) === fragment;
 }
 
+/** A generated password is independent of the key created for the link. */
+export function generatePassword(): string {
+  return base64UrlEncode(crypto.getRandomValues(new Uint8Array(18)));
+}
+
 // ─── Encryption ────────────────────────────────────────────────────
 export interface EncryptedPayload {
   ciphertext: string; // base64

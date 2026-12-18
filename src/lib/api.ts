@@ -191,6 +191,9 @@ export type Fetched =
 export async function fetchSecret(id: string, signal: AbortSignal): Promise<Fetched> {
   const res = await fetch(`/api/secrets/${encodeURIComponent(id)}`, {
     signal,
+    // This public read also runs when a signed-in sender opens their link.
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
     redirect: "error",
     cache: "no-store",
     headers: { accept: "application/json" },

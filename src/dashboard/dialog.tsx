@@ -60,6 +60,22 @@ export function useSheets() {
   return { stack, open, close, isCurrent };
 }
 
+function currentMode() {
+  const selected = document.querySelector<HTMLElement>(".kn [data-kn-mode][aria-pressed=true]");
+  if (selected?.dataset.knMode) return selected.dataset.knMode;
+  // The shared header can mount after DOMContentLoaded. Its first menu
+  // opening then sets aria-pressed. Until then, read the same preference.
+  const theme = document.documentElement.dataset.theme;
+  try {
+    const stored = localStorage.getItem("color-scheme");
+    if (stored === "system" || stored === theme) return stored;
+  } catch {
+    // Preferences may be blocked even though an explicit theme was applied.
+  }
+  const system = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  return !theme || theme === system ? "system" : theme;
+}
+
 type Props = { mode: Sheet; label: string; ui: Locale; onClose: () => void; children: ReactNode; busy?: boolean };
 export function Dialog({ mode, label, ui, onClose, children, busy }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -133,6 +149,22 @@ export function Dialog({ mode, label, ui, onClose, children, busy }: Props) {
                   <option key={code} lang={code} value={code}>
                     {name}
                   </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {mode === "create" && (
+            <label className="iconbtn quickTheme" title={text("appearance")}>
+              <Icon name="sun" className="light-mode" />
+              <Icon name="moon" className="dark-mode" />
+              <select
+                aria-label={text("appearance")}
+                defaultValue={currentMode()}
+                onFocus={(e) => { e.currentTarget.value = currentMode(); }}
+                onChange={(e) => document.dispatchEvent(new CustomEvent("kc:set-theme", { detail: e.target.value }))}
+              >
+                {(["system", "light", "dark"] as const).map((key) => (
+                  <option value={key} key={key}>{text(key)}</option>
                 ))}
               </select>
             </label>

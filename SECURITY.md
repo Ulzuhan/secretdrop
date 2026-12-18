@@ -26,6 +26,9 @@ bounty.
   canonical 32-byte encoding locally and waits for an explicit reveal before
   removing the fragment from the current history entry and requesting data.
   Previously copied URLs can still contain the key.
+- **The public ciphertext request** omits credentials and the referrer even
+  for a signed-in reader. This applies to the consuming fetch only. Opening a
+  page in a browser can still send its normal site cookies.
 - **Reading consumes.** Fetching ciphertext spends a view even if delivery
   fails or a well-formed key turns out to belong to another message.
 - **Creation retries** require an authenticated session and a signed, single-ID
@@ -38,6 +41,13 @@ bounty.
   subject. Requests carry a session-bound marker to detect an account change
   in another tab. The preview never fetches ciphertext. Optional aliases are
   explicit, tab-local labels. Avoid putting private data in them.
+- **The draft preview** reads only the selected, in-memory draft. New format
+  tags and credential fields travel inside the ciphertext. Typed data is
+  displayed as inert text. Input length can still be inferred from size.
+- **Hiding is a screen control.** The current reading stays in memory until
+  it is closed. The timer cannot erase clipboard data or stop screenshots.
+  Copy and native sharing are explicit actions. The complete link, including
+  the key, may be retained by the OS or the application chosen by the sender.
 - **Revocation is final.** The owner can block future reads. The store serializes
   revocation and consumption, preserves the actual counter and removes the
   encrypted payload before confirming. An earlier read may still be delivered.

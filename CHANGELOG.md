@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Compose passwords, credentials, code and messages with a local recipient
+  preview. Switch language or theme without discarding the draft.
+- Copy individual fields, expand the reader and hide an open view without
+  using another one. The last view asks for confirmation before closing.
+- Share a link through the device on request, with a manual selection option
+  when clipboard access fails. The API and stored records stay compatible.
+
 ## 0.9.14 — 2026-12-18
 
 - Manage active and closed links in My secrets. Search by ID or by an

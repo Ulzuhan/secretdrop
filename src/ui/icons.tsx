@@ -5,6 +5,14 @@ import type { SVGProps } from "react";
  * y una biblioteca entera por veinte trazos no se justifica.
  */
 const PATHS = {
+  sun: "M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4M17.6 17.6 19 19M19 5l-1.4 1.4M6.4 17.6 5 19",
+  moon: "M20.9 14.5A9.1 9.1 0 0 1 9.5 3.1a9.15 9.15 0 1 0 11.4 11.4Z",
+  badge:"M4 5.5h16A2 2 0 0 1 22 7.5v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-10a2 2 0 0 1 2-2ZM14 10h5m-5 4h3M6 10.7a2 2 0 1 0 4 0 2 2 0 1 0-4 0Zm-.9 5.4c.9-2.4 4.9-2.4 5.8 0",
+  expand:"M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5",
+  shrink:"M9 4v5H4m16 0h-5V4m0 16v-5h5m-16 0h5v5",
+  share:"M12 15V2m-4 4 4-4 4 4M7 9H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V10a1 1 0 0 0-1-1h-2",
+  wrap:"M4 6h16M4 11h13a3.5 3.5 0 0 1 0 7h-5m3 3-3-3 3-3M4 17h3",
+  timer:"M9 2h6m-3 0v3m6 2 2-2M4 14a8 8 0 1 1 16 0 8 8 0 1 1-16 0Zm8 0 3-4",
   search: "M18 10.6a7.4 7.4 0 1 1-14.8 0 7.4 7.4 0 0 1 14.8 0ZM16 16l5 5",
   calendar: "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm3-3v6m8-6v6M3 11h18",
   edit: "M4 16 15.8 4.2a2.9 2.9 0 0 1 4 4L8 20l-5 1 1-5Zm10-10 4 4M12 20h9",
