@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.14 — 2026-12-18
+
+- Manage active and closed links in My secrets. Search by ID or by an
+  optional tab-local alias in English, Spanish, French and German.
+- Preview what a recipient will see without spending a view. The dashboard
+  cannot recover a message or a link key.
+- Revoke remaining views without resetting the usage counter. Existing links,
+  expiry rules and the seven-day retention period remain compatible.
+
 ## 0.9.13 — 2026-12-17
 
 - Check the link key format before enabling Reveal secret. Navigating back
