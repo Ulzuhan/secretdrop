@@ -19,6 +19,22 @@ Passwords, API keys and one-off credentials do not belong in chat history. Secre
 
 There are no third-party analytics or database services. Encryption protects stored content, not a compromised browser or a server that delivers malicious JavaScript. Treat the **full link** as a secret; do not paste it into logs or support tickets.
 
+## My secrets
+
+Sign in to check remaining views and expiry, filter active and closed links,
+or search by ID or alias. The recipient preview uses this metadata alone.
+It cannot reveal a message or spend a view. Save the full link when you
+create it. Closing the result discards the key and the dashboard cannot
+reconstruct the link.
+
+An optional alias helps identify a link in the current tab. Use a neutral
+label. The browser keeps it in session storage where available and clears it
+on sign-out. Aliases never go to SecretDrop or to the recipient.
+
+Use **Revoke link** to cancel remaining views. Once confirmed, this action
+cannot be undone. A read that completed first still counts. Revocation cannot
+erase copies a recipient already obtained.
+
 ## Architecture
 
 | Part | Implementation |
@@ -97,8 +113,8 @@ can be cut off mid-response after the secret has already been spent.
 - If creation loses its confirmation, use the retry button in the same tab within 15 minutes of starting the attempt. The browser reuses its encryption key and the original encrypted request. Leaving or reloading the page discards that recovery information. Editing the draft starts a separate creation.
 - The last view burns before delivery. A failed response can therefore spend a view; delivery is not an acknowledgement protocol.
 - New reads stop at the expiry timestamp. A sweep runs before startup completes and every minute while the process is running. An expired message can also be removed on access, by authenticated cleanup or when reclaiming quota. Failed deletions are retried.
-- A spent link retains its usage record for seven days after the final view, until cleanup. This record contains no ciphertext or IV.
-- Listings contain only the account's live metadata, never ciphertext or another account's identifiers. The index is rebuilt before serving requests.
+- A spent or manually revoked link retains its usage record for seven days after closure, until cleanup. This record contains no ciphertext or IV. Expiry alone creates no such record.
+- The original `GET /api/secrets` lists live links only. The dashboard also shows the account's retained closure records. Neither list contains ciphertext, another account's identifiers or link keys. The index is rebuilt before serving requests.
 - OIDC back-channel logout persists revocations. Removing a provider permission without a valid notification does not immediately invalidate an issued cookie; its expiry remains the fallback bound.
 - A restart does not truncate a delivery: the server drains in-flight requests before exiting, provided the runtime allows the stop budget above.
 - Exclude messages from backups and pre-deployment snapshots. The only eligible store file is `revocaciones.json`, which contains session revocations. Keep the current store when rolling back code. If the volume is lost, active links are lost too. Follow the [recovery procedure](DEPLOYMENT.md#datos-copias-y-recuperación) before accepting new traffic.

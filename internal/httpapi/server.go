@@ -80,7 +80,7 @@ func (s *Server) cuenta(r *http.Request) *auth.Account {
 // exigirCuenta devuelve nil y responde 401 si no hay sesión.
 func (s *Server) exigirCuenta(w http.ResponseWriter, r *http.Request) *auth.Account {
 	cuenta := s.cuenta(r)
-	if cuenta == nil {
+	if cuenta == nil || !s.samePanel(r) {
 		escribirJSON(w, http.StatusUnauthorized, map[string]any{"error": "Sign in to use this"})
 		return nil
 	}
@@ -89,6 +89,8 @@ func (s *Server) exigirCuenta(w http.ResponseWriter, r *http.Request) *auth.Acco
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/account/secrets", s.panel)
+	mux.HandleFunc("POST /api/account/secrets/{id}/revoke", s.revocar)
 	mux.HandleFunc("GET /api/secrets", s.listar)
 	mux.HandleFunc("POST /api/secrets", s.crear)
 	mux.HandleFunc("POST /api/creation-tickets", s.ticketCreacion)
@@ -266,12 +268,12 @@ func (s *Server) portada(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	pantalla, correo := "landing", ""
+	pantalla, correo, panelID := "landing", "", ""
 	if cuenta != nil {
-		pantalla, correo = "tool", cuenta.Email
+		pantalla, correo, panelID = "tool", cuenta.Email, s.panelID(r)
 	}
 	s.documento(w, r, datos{
-		Pagina: pantalla, Email: correo,
+		Pagina: pantalla, Email: correo, PanelID: panelID, NoIndex: cuenta != nil,
 		Titulo:      "SecretDrop — one-time secrets, encrypted in your browser",
 		Descripcion: "Share a secret with a time and read limit. Your browser encrypts it before sending the encrypted message and its metadata. The key stays in the link.",
 		Canonica:    s.canonica("/"),
@@ -366,7 +368,7 @@ func (s *Server) canonica(ruta string) string {
 }
 
 type datos struct {
-	Pagina, Email, SecretID                string
+	Pagina, Email, SecretID, PanelID       string
 	Titulo, Descripcion                    string
 	Canonica                               string
 	NoIndex                                bool
@@ -433,7 +435,7 @@ var plantilla = template.Must(template.New("doc").Parse(
 {{end}}</head>
 <body>
 <noscript><p style="margin:2rem;font:16px system-ui,sans-serif;color:#e6e8ef">SecretDrop encrypts and decrypts in your browser, so it needs JavaScript enabled.</p></noscript>
-<div id="app" data-page="{{.Pagina}}"{{if .Email}} data-email="{{.Email}}"{{end}}{{if .SecretID}} data-secret-id="{{.SecretID}}"{{end}}{{if .Alta}} data-enroll-url="{{.Alta}}"{{end}}{{if .CuentaURL}} data-account-url="{{.CuentaURL}}"{{end}}{{if .SessionURL}} data-session-url="{{.SessionURL}}"{{end}}{{if .Footer}} data-footer-links="on"{{end}}{{if .Hosted}} data-hosted="kaicorp"{{end}}></div>
+<div id="app" data-page="{{.Pagina}}"{{if .Email}} data-email="{{.Email}}"{{end}}{{if .PanelID}} data-panel-id="{{.PanelID}}"{{end}}{{if .SecretID}} data-secret-id="{{.SecretID}}"{{end}}{{if .Alta}} data-enroll-url="{{.Alta}}"{{end}}{{if .CuentaURL}} data-account-url="{{.CuentaURL}}"{{end}}{{if .SessionURL}} data-session-url="{{.SessionURL}}"{{end}}{{if .Footer}} data-footer-links="on"{{end}}{{if .Hosted}} data-hosted="kaicorp"{{end}}></div>
 {{if .JS}}<script type="module" nonce="{{.Nonce}}" src="{{.JS}}"></script>{{end}}
 </body></html>
 `))

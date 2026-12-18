@@ -34,6 +34,7 @@ const check = (que, real, esperado) => {
  */
 async function componerSecreto(pagina, texto) {
   const caja = pagina.locator("textarea");
+  if (!await caja.count()) await pagina.locator('[data-action="new"]').click();
   const boton = pagina.getByRole("button", { name: /create encrypted link/i });
   await caja.waitFor({ timeout: 15_000 });
   for (let intento = 0; intento < 40; intento++) {
@@ -73,6 +74,7 @@ const idp = createHttpServer((req, res) => {
     vuelta.searchParams.set("state", u.searchParams.get("state") ?? "");
     return res.writeHead(302, { Location: vuelta.toString() }).end();
   }
+  if (u.pathname.endsWith("/logout")) return res.writeHead(302, { Location: BASE + "/?signed_out=1" }).end();
   if (u.pathname.endsWith("/token")) return json({ access_token: "token-de-pruebas", token_type: "Bearer" });
   if (u.pathname.endsWith("/userinfo")) return json({ sub: SUB, email: `${SUB}@example.invalid`, name: "Quien Prueba" });
   res.writeHead(404).end();
@@ -179,12 +181,16 @@ try {
   console.log("\nEntrar de verdad, pasando por el proveedor");
   await pagina.goto(`${BASE}/api/auth/login?next=%2F`, { waitUntil: "networkidle" });
   check("vuelve a la aplicación", new URL(pagina.url()).pathname, "/");
-  await pagina.waitForSelector("textarea", { timeout: 15_000 });
-  check("  y ahora sí hay caja de secreto", await pagina.locator("textarea").count(), 1);
+  await pagina.waitForSelector(".dashboard .vault", { timeout: 15_000 });
+  check("el panel sustituye a la portada",await pagina.locator(".dashboard .vault").count(),1);
 
   const idioma = async (tab, lang) => {
-    await tab.locator(".kn-languages summary").click();
-    await tab.locator(`.kn-languages a[lang="${lang}"]`).click();
+    if (await tab.locator(".createDialog .quickLang select").count()) {
+      await tab.locator(".createDialog .quickLang select").selectOption(lang);
+    } else {
+      await tab.locator(".kn-languages summary").click();
+      await tab.locator(`.kn-languages a[lang="${lang}"]`).click();
+    }
     await tab.waitForFunction(l => document.documentElement.lang === l, lang);
   };
   const aviso = pagina.locator(".retention");
@@ -192,19 +198,24 @@ try {
   await aviso.locator("dl").waitFor();
   check("el menú de servicios no implica la política alojada", await aviso.locator(".notice-link").count(), 0);
   const textos = new Set();
-  const campo = pagina.locator("textarea");
-  await campo.fill(TEXTO_CLARO);
-  for (const [lang, titulo] of Object.entries({
-    es: "Compartir un secreto", fr: "Partager un secret", de: "Geheimnis teilen", en: "Share a secret",
-  })) {
+  for (const lang of ["es", "fr", "de", "en"]) {
     await idioma(pagina, lang);
-    check(`editor en ${lang}`, await pagina.locator("h1").innerText(), titulo);
-    check("el borrador sigue intacto", await campo.inputValue() === TEXTO_CLARO, true);
     check(`ciclo de vida en ${lang}`, await aviso.locator("dd:visible").count(), 4);
     textos.add(await aviso.locator("summary").innerText());
   }
   check("el aviso está localizado en los cuatro idiomas", textos.size, 4);
   await aviso.locator("summary").press("Enter");
+  await pagina.locator('[data-action="new"]').click();
+  const campo = pagina.locator("textarea");
+  check("hay una única caja de secreto",await campo.count(),1);
+  await campo.fill(TEXTO_CLARO);
+  for (const [lang, titulo] of Object.entries({
+    es: "Mis secretos", fr: "Mes secrets", de: "Meine Geheimnisse", en: "My secrets",
+  })) {
+    await idioma(pagina, lang);
+    check(`editor en ${lang}`, await pagina.locator("h1").innerText(), titulo);
+    check("el borrador sigue intacto", await campo.inputValue() === TEXTO_CLARO, true);
+  }
   // El límite incluye la etiqueta de 16 bytes de AES-GCM y se mide en UTF-8.
   const maximo = "🔒".repeat((192 * 1024 - 16) / 4);
   await campo.fill(maximo);
@@ -298,14 +309,14 @@ try {
   const repetido = await tercero.newPage();
   await repetido.goto(enlace, { waitUntil: "networkidle" });
   await repetido.locator(".sealed button").click();
-  await repetido.waitForSelector("text=/burned/i", { timeout: 15_000 });
+  await repetido.waitForSelector("text=/link unavailable/i", { timeout: 15_000 });
   check("la segunda vez ya no entrega nada", await repetido.locator("pre").count(), 0);
   await tercero.close();
 
   console.log("\nUn enlace sin la clave no gasta el secreto");
   // Tras crear, la caja desaparece y queda la tarjeta del resultado: hay que
   // volver a empezar como lo haría cualquiera.
-  await pagina.getByRole("button", { name: /new secret/i }).click();
+  await pagina.locator(".result-content").getByRole("button", { name: /new secret/i }).click();
   const segundo = await crearSecreto(pagina, "otro-secreto-distinto");
   const sinClave = segundo.split("#")[0];
 
@@ -332,7 +343,7 @@ try {
   check("  y con la clave sigue entregándose",
     (await conClave.locator("pre").first().innerText()).trim(), "otro-secreto-distinto");
   await quinto.close();
-  await pagina.locator(".vault-head button").click();
+  await pagina.bringToFront();
   await pagina.locator(".result-content[role=status]").waitFor();
   check("al confirmar el último uso se retira el enlace", await pagina.locator(".copy-row").count(), 0);
 
@@ -350,8 +361,8 @@ try {
   await pagina.locator(".settings .recovery").waitFor();
   check("el borrador está protegido", await campo.isEditable(), false);
   const guardado = new URL(envios[0][0]).pathname.split("/").pop();
-  await pagina.locator(".vault code").filter({ hasText: guardado }).waitFor({ timeout: 5_000 });
-  check("la lista se actualiza aun sin confirmación", await pagina.locator(".vault code").count(), 2);
+  await pagina.locator(`.vault [data-item="${guardado}"]`).waitFor({ timeout: 5_000 });
+  check("la lista se actualiza aun sin confirmación", await pagina.locator(".vault [data-state=unopened]").count(), 2);
   check("el permiso se usa una vez al crear", permisos, 1);
   await idioma(pagina, "es");
   await pagina.locator("button[type=submit]").click();
@@ -378,15 +389,58 @@ try {
   await reloj.locator(".copy-row input").waitFor();
   await reloj.waitForFunction(() => {
     const url = new URL(document.querySelector(".copy-row input").value);
-    return Array.from(document.querySelectorAll(".vault code")).some(el => el.textContent === url.pathname);
+    return Array.from(document.querySelectorAll(".vault [data-state=unopened]")).some(el => "/v/" + el.dataset.item === url.pathname);
   }, undefined, { timeout: 5000 });
   await sinRed.setOffline(true);
   await reloj.clock.fastForward(24 * 3600_000 + 1000);
   await reloj.locator(".result-content[role=status]").waitFor();
-  await reloj.locator(".vault .empty").waitFor();
+  await reloj.locator(".vault [data-state=expired]").first().waitFor();
   check("al caducar desaparece la URL aunque falle el sondeo", await reloj.locator(".copy-row").count(), 0);
-  check("no se muestra el registro caducado", await reloj.locator(".vault code").count(), 0);
+  check("no queda ningún enlace caducado como activo", await reloj.locator(".vault [data-state=unopened],.vault [data-state=opened]").count(), 0);
   await sinRed.close();
+
+  console.log("\nAdministrar y revocar sin recuperar claves");
+  await pagina.goto(BASE);
+  await pagina.locator(".dashboard .vault").waitFor();
+  await pagina.locator("[data-action=new]").click();
+  const alias = "Alias " + randomUUID().slice(0, 8);
+  await pagina.locator("#alias-field").fill(alias);
+  await pagina.locator('[aria-labelledby="reads-label"] [role="radio"]').nth(2).click();
+  const paraRevocar = await crearSecreto(pagina, TEXTO_CLARO);
+  const id = new URL(paraRevocar).pathname.split("/").pop();
+  const fila = pagina.locator(`.vault tr[data-item="${id}"]`);
+  await pagina.locator('[data-action="done"]').click();
+  await fila.locator("button").click();
+  check("se ve el alias, no el contenido",await fila.locator("strong").innerText(),alias);
+  await pagina.locator('[data-action="preview"]').click();
+  check("el destinatario no ve el alias", (await pagina.locator(".receiver").innerText()).includes(alias),false);
+  await pagina.locator('[data-action="return"]').click();
+  await pagina.locator('[data-action="revoke"]').click();
+  await pagina.keyboard.press("Escape");
+  await pagina.locator(".revokeDialog").waitFor({state:"hidden"});
+  check("ni la ficha ni la cancelación leen el mensaje",salidas.some(r=>r.startsWith(BASE+"/api/secrets/"+id+" ")&&r.trim().endsWith(id)),false);
+  const publico = await nuevoContexto();
+  const ver = await publico.newPage();
+  await ver.goto(paraRevocar);
+  await ver.locator(".sealed button").click();
+  check("la primera lectura sigue disponible", await ver.locator("pre").textContent()===TEXTO_CLARO,true);
+  await pagina.locator('[data-action="reload"]').click();
+  await fila.locator(".opened").waitFor();
+  await pagina.locator('[data-action="revoke"]').click();
+  await pagina.locator('[data-action="confirm"]').click();
+  await fila.locator(".revoked").waitFor();
+  await pagina.reload();
+  await fila.locator(".revoked").waitFor();
+  check("el contador se conserva",await fila.locator(".counts b").innerText(),"1");
+  check("el alias se mantiene en la pestaña",await fila.locator("strong").innerText(),alias);
+  check("el alias no viaja",salidas.some(s=>s.includes(alias)),false);
+  const almacenado = await pagina.evaluate(()=>JSON.stringify([sessionStorage,localStorage,history.state]));
+  check("la clave y el texto no se guardan",almacenado.includes(new URL(paraRevocar).hash.slice(1))||almacenado.includes(TEXTO_CLARO),false);
+  await ver.goto(paraRevocar);
+  await ver.locator(".sealed button").click();
+  await ver.getByText("Link unavailable",{exact:true}).waitFor();
+  check("la revocación impide más lecturas",await ver.locator("pre").count(),0);
+  await publico.close();
 
   console.log("\nSalir");
   await pagina.goto(`${BASE}/`, { waitUntil: "networkidle" });
@@ -396,7 +450,7 @@ try {
   await pagina.getByRole("button", { name: /account/i }).first().click();
   await pagina.getByRole("menuitem", { name: /sign out/i }).click();
   await pagina.waitForFunction(
-    () => !document.querySelector("textarea"), null, { timeout: 15_000 });
+    () => !!document.querySelector(".landing") && !document.querySelector(".dashboard"), null, { timeout: 15_000 });
   const tras = await contexto.cookies();
   check("la sesión se retira", tras.some((c) => c.name === "secretdrop_session" && c.value), false);
   check("  y la pantalla vuelve a la portada", await pagina.locator("textarea").count(), 0);

@@ -54,6 +54,15 @@ func (v *Verifier) firmar(payload string) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
+// PanelID vincula una página ya abierta a la cookie que la creó. La marca
+// no permite iniciar sesión. La cookie HttpOnly sigue siendo obligatoria.
+func (v *Verifier) PanelID(cookie string) string {
+	if cookie == "" || len(v.secret) == 0 {
+		return ""
+	}
+	return v.firmar("secretdrop.panel.v1\x00" + cookie)
+}
+
 // Account lee la cookie. Devuelve nil si no es de fiar, sin decir por qué: al
 // cliente le da igual y al atacante también.
 //

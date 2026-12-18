@@ -2,7 +2,9 @@ import { useMemo, useRef } from "react";
 import { useI18n } from "../lib/i18n";
 import type { Message } from "../lib/messages";
 import { Icon } from "../ui/icons";
-import { LockArt } from "../ui/lock-art";
+import { AliasField } from "../dashboard/actions";
+import type { Locale } from "../dashboard/copy";
+import { validAlias } from "../dashboard/aliases";
 import { Segmented } from "../ui/segmented";
 
 // 256 KiB de base64 en Go, menos los 16 bytes de la etiqueta de AES-GCM.
@@ -11,8 +13,11 @@ const encoder = new TextEncoder();
 const viewOptions = [1, 2, 3, 5, 10].map(value => ({ value, label: String(value) }));
 
 export function Composer({
-  secret, ttl, views, encrypting, error, retryUntil, onEdit, onSecret, onTtl, onViews, onSubmit,
+  secret, ttl, views, encrypting, error, retryUntil, onEdit, onSecret, onTtl, onViews, onSubmit, ui, alias, onAlias,
 }: {
+  ui: Locale;
+  alias: string;
+  onAlias: (value:string) => void;
   secret: string;
   ttl: number;
   views: number;
@@ -32,7 +37,8 @@ export function Composer({
   const retry = retryUntil !== null;
   const ended = error === "retryEnded";
   const locked = encrypting || retry || ended;
-  const disabled = encrypting || ended || over || !secret.trim();
+  const invalid = !validAlias(alias, secret);
+  const disabled = encrypting || ended || over || invalid || !secret.trim();
   const action = retry ? (encrypting ? "recovering" : "retryCreate") : (encrypting ? "encrypting" : "submit");
   const reads = views === 1 ? t("first") : t("many", { n: views });
   const ttlOptions = [1, 6, 24, 72, 168].map(value => ({ value, label: duration(value) }));
@@ -43,8 +49,7 @@ export function Composer({
       event.preventDefault();
       if (!disabled) onSubmit();
     }}>
-      <section className="panel editor">
-        <LockArt />
+      <section className="editor">
         <div className="editor-label">
           <label htmlFor="secret">{t("secret")}</label>
           <span className="security"><Icon name="shield" size={16} />{t("local")}</span>
@@ -74,10 +79,11 @@ export function Composer({
           </div>
         </div>
         {over && <p role="alert" className="danger">{t("limit")}</p>}
+        <AliasField ui={ui} value={alias} onChange={onAlias} disabled={locked} invalid={invalid} />
       </section>
 
-      <section className="panel settings" aria-labelledby="settings-title">
-        <h2 id="settings-title"><Icon name="sliders" size={21} />{t("options")}</h2>
+      <section className="settings" aria-labelledby="settings-title">
+        <h2 className="sr" id="settings-title">{t("options")}</h2>
         <fieldset disabled={locked}>
           <span id="ttl-label"><Icon name="clock" size={17} />{t("ttl")}</span>
           <Segmented labelledBy="ttl-label" value={ttl} options={ttlOptions} onChange={onTtl} />
@@ -96,7 +102,7 @@ export function Composer({
             })}</p>}
           </div>
         </div>}
-        {!ended && <button className="btn primary" type="submit" disabled={disabled}
+        {!ended && <button className="btn primary" data-action="save" type="submit" disabled={disabled}
           aria-describedby={retry ? "retry-hint" : undefined} aria-keyshortcuts="Control+Enter Meta+Enter">
           <Icon name={encrypting || retry ? "refresh" : "lock"} className={encrypting ? "spin" : ""} />
           {t(action)}

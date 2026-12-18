@@ -1,0 +1,257 @@
+.dashboard {
+  @media (min-width: 930px) and (max-width: 1200px) {
+    & { --side: clamp(21px, 3vw, 40px); }
+    .workspace { gap: 16px; grid-template-columns: minmax(0, 1fr) clamp(301px, 30vw, 328px); }
+    .tabs { gap: 16px; }
+    .tools { padding: 0 16px; gap: 12px; }
+    .tabs button { font-size: 13px; gap: 5px; }
+    .listing tr {
+      padding: 0 15px;
+      grid-template-columns: minmax(0, 2fr) minmax(93px, 1.01fr) minmax(71px, 0.75fr) minmax(105px, 1fr) 14px;
+      gap: 7px;
+    }
+    .openRow { gap: 10px; }
+    .identityText strong { font-size: 13.5px; }
+    .badge { font-size: 11.5px; gap: 5px; padding-inline: 8px; }
+    .metrics { padding-inline: 19px; }
+    .detailActions { margin-inline: 19px; }
+    .rule { margin-inline: 19px; }
+    .datum,
+    .cellTime,
+    .cellViews,
+    .counts { font-size: 12.5px; }
+    .privacy { margin-inline: 6px; }
+    .detailInfo { padding-inline: 16px; }
+    .aliasLine h2 { font-size: 21px; }
+  }
+  @media (min-width: 930px) and (max-width: 1060px) {
+    .tabs { gap: 13px; min-height: 62px; }
+    .tabs span { padding: 0 4px; min-width: 18px; line-height: 18px; height: 18px; }
+    .search { width: 158px; padding-inline: 9px; gap: 6px; }
+    .search kbd { display: none; }
+    .search input { font-size: 12.5px; }
+    .listing .cellViews svg { display: none; }
+    .listing tr { padding: 0 13px; grid-template-columns: minmax(0, 1fr) 105px 61px 107px 13px; gap: 6px; }
+    .listing .glyph { width: 32px; height: 34px; }
+    .identityText strong { font-size: 13px; }
+  }
+  @media (min-width: 930px) and (max-height: 815px) {
+    & { padding-top: 25px; }
+    .pageTitle { margin-bottom: 21px; }
+    .pageTitle p { margin-top: 5px; }
+    h1 { font-size: 38px; }
+    .tabs { min-height: 60px; }
+    .listing thead tr { height: 38px; }
+    .listing tbody tr { min-height: 67px; }
+    .details .crest { height: 118px; }
+    .details .lock-art { width: 419px; top: 4px; }
+    .detailInfo .badge { margin-top: 9px; }
+    .detailInfo .smallId { margin-top: 2px; }
+    .rule { margin-block: 16px; }
+    .metrics { gap: 13px; }
+    .detailActions { margin-block: 19px; gap: 9px; }
+    .privacy { margin-top: 13px; }
+  }
+  @media (min-width: 930px) and (max-height: 615px) {
+    .inspector { position: static; }
+  }
+  @media (max-width: 929px) {
+    & { --side: clamp(18px, 4.4vw, 35px); }
+    & { padding-top: 30px; }
+    .workspace { display: block; }
+    .pageTitle { margin-bottom: 22px; }
+    .listing tr {
+      grid-template-columns: minmax(0, 2.1fr) minmax(109px, 1fr) minmax(80px, 0.8fr) minmax(102px, 1fr) 16px;
+      padding: 0 18px;
+    }
+    .tabs { gap: 17px; min-height: 62px; }
+    .tabs button { font-size: 13px; gap: 6px; }
+    .tools { padding: 0 16px 0 18px; }
+    .search kbd { display: none; }
+    .search { width: 195px; }
+    .dialog .detailActions { margin-bottom: 16px; }
+    .listing tr:hover { background: initial; }
+  }
+  @media (max-width: 720px) {
+    & { width: auto; margin-inline: var(--side); }
+    .navbtn,
+    .sortMenu > .navbtn { height: 40px; }
+    .pageTitle { gap: 12px; display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; row-gap: 9px; }
+    .pageTitle > div { display: contents; }
+    .pageTitle h1 { grid-column: 1; grid-row: 1; font-size: 33px; }
+    .create { grid-column: 2; grid-row: 1; min-height: 42px; font-size: 13px; padding: 10px 13px; gap: 6px; }
+    .pageTitle p { grid-column: 1/-1; grid-row: 2; font-size: 14px; margin: 0; }
+    .tabs { min-height: 56px; gap: 17px; }
+    .tabs button { font-size: 13px; }
+    .search { width: 172px; gap: 7px; }
+    .tools { padding-inline: 15px; }
+    .listing tr { padding: 0 14px; gap: 7px; grid-template-columns: minmax(0, 1fr) 105px 69px 111px 13px; }
+    .cellViews svg { display: none; }
+    .cellTime { font-size: 12.5px; }
+    .openRow { gap: 10px; }
+    .badge { font-size: 11.5px; padding-inline: 7px; }
+    .identityText strong { font-size: 13.5px; }
+  }
+  @media (max-width: 635px) {
+    & { --radius: 14px; --side: 16px; }
+    & { padding-top: 26px; padding-bottom: 15px; }
+    .pageTitle { margin-bottom: 20px; }
+    .tools { display: flex; flex-direction: column; gap: 12px; align-items: stretch; padding: 0; border-bottom: 0; }
+    .tabs {
+      min-height: 49px;
+      justify-content: space-around;
+      gap: 5px;
+      border-bottom: 1px solid var(--rule);
+      padding: 0 9px;
+    }
+    .tabs button { gap: 6px; font-size: 13.5px; }
+    .tabs span { height: 19px; line-height: 19px; min-width: 19px; font-size: 11px; padding: 0 5px; }
+    .searchActions { padding: 0 13px 12px; }
+    .search { flex: 1; height: 41px; gap: 9px; }
+    .search input { height: 37px; font-size: 16px; }
+    .search input::placeholder { font-size: 13.5px; }
+    .sortMenu > .navbtn { height: 41px; width: 41px; }
+    .listing thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+    .listing thead tr { display: block; width: 1px; height: 1px; padding: 0; }
+    .listing thead th { display: block; max-width: 1px; max-height: 1px; overflow: hidden; }
+    .listing tbody tr {
+      grid-template-columns: minmax(0, 1fr) auto auto 13px;
+      grid-template-rows: auto auto;
+      column-gap: 12px;
+      row-gap: 6px;
+      min-height: 85px;
+      padding: 13px 14px;
+    }
+    .identity { grid-column: 1/3; grid-row: 1; }
+    .identityText { display: block; }
+    .identityText strong { font-size: 14px; display: block; }
+    .identityText small { display: none; }
+    .openRow { gap: 10px; }
+    .listing .glyph {
+      width: 35px;
+      height: 35px;
+      border-radius: 10px;
+      position: absolute;
+      left: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+    }
+    .identityText { margin-left: 45px; }
+    .cellStatus { grid-column: 3; grid-row: 1; justify-content: flex-end; }
+    .arrowCell { grid-column: 4; grid-row: 1/3; }
+    .cellTime { grid-column: 2/4; grid-row: 2; justify-content: flex-end; }
+    .cellViews { grid-row: 2; grid-column: 1; margin-left: 45px; }
+    .listing .cellTime,
+    .listing .cellViews,
+    .counts { gap: 5px; font-size: 12px; }
+    .listing .cellTime:not(.soon),
+    .counts { color: var(--dim); }
+    .listing .cellTime:not(.soon) svg,
+    .listing .cellViews svg { display: block; }
+    .cellTime:has(.dash) { visibility: hidden; }
+    .badge { font-size: 11.5px; gap: 5px; }
+    .alias-field input[type="text"] { font-size: 16px; }
+    .dialog { max-height: calc(100dvh - 28px); max-width: calc(100vw - 26px); }
+    .detailDialog,
+    .createDialog {
+      margin: auto auto 0;
+      border-bottom: 0;
+      border-radius: 21px 21px 0 0;
+      width: 100%;
+      max-width: 100%;
+      max-height: calc(100dvh - 12px);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .dialogHead { padding: 17px 15px 0 21px; }
+    .dialogHead h2 { font-size: 21px; }
+    .flowInner { padding: 16px 20px 21px; gap: 15px; }
+    .createDialog .flowInner { gap: 15px; }
+    .flowActions { padding: 14px 19px; gap: 9px; }
+    .flowActions .button { font-size: 13.5px; padding-inline: 13px; }
+    .flowActions .button:not(.outline) { flex: 1; }
+    .receiverInner { padding: 4px 21px 23px; gap: 14px; }
+    .receiver h3 { font-size: 24px; }
+    .receiver p.safe { font-size: 12px; }
+    .receiver p { font-size: 13.5px; }
+    .previewDialog .dialogHead,
+    .detailDialog .dialogHead { padding: 8px 15px 8px 19px; }
+    .detailDialog .crest { height: 118px; }
+    .detailDialog .lock-art { width: 414px; top: 4px; }
+    .detailDialog .rule { margin-block: 17px; }
+    .detailDialog .metrics { gap: 13px; }
+    .detailDialog .detailActions { margin-top: 21px; }
+    .dialog .iconbtn { min-width: 42px; height: 42px; }
+    .detailDialog .aliasLine .pencil { margin-block: -5px; }
+    .detailDialog .button { min-height: 46px; }
+    .dialog .toast { bottom: 25px; font-size: 13px; }
+    .toast { top: 12px; bottom: auto; padding: 11px 15px; }
+    .dialog .toast { top: auto; }
+  }
+  @media (max-width: 500px) {
+    .pageTitle h1 { font-size: 29px; }
+    .pageTitle p { font-size: 13.5px; }
+    .pageTitle .create { font-size: 13px; padding: 10px 12px; letter-spacing: -0.03em; }
+    &:lang(de) .pageTitle h1,
+    &:lang(fr) .pageTitle h1 { font-size: 26px; }
+    &:lang(de) .pageTitle { grid-template-columns: 1fr; }
+    &:lang(de) .pageTitle .create { grid-column: 1; grid-row: 3; }
+    &:lang(de) h1 { font-size: 30px; }
+  }
+  @media (max-width: 380px) {
+    & { --side: 12px; }
+    .pageTitle h1 { font-size: 26px; }
+    .pageTitle .create { font-size: 12.5px; padding-inline: 10px; }
+    &:lang(fr) .pageTitle h1 { font-size: 24px; }
+    .tabs { padding-inline: 5px; gap: 3px; }
+    .tabs button { font-size: 12px; gap: 4px; }
+    .listing tbody tr { padding: 13px 10px; column-gap: 7px; }
+    .listing .glyph { width: 30px; height: 32px; left: 10px; }
+    .listing .glyph svg { width: 17px; }
+    .identityText,
+    .cellViews { margin-left: 37px; }
+    .identityText strong { font-size: 13px; }
+    .badge { font-size: 11px; }
+    .rule { margin-inline: 18px; }
+    .metrics { padding-inline: 17px; }
+    .datum { font-size: 12.5px; gap: 6px; }
+    .term { gap: 6px; }
+    .detailActions { margin-inline: 17px; }
+    .detailDialog .privacy { margin-inline: 17px; }
+    .flowActions .button { font-size: 13px; padding-inline: 10px; }
+    .flowActions { padding-inline: 14px; }
+    .flowInner { padding-inline: 17px; }
+    .receiverInner { padding-inline: 16px; }
+  }
+  @media (max-width: 360px) {
+    .pageTitle { grid-template-columns: 1fr; }
+    .pageTitle .create { grid-column: 1; grid-row: 3; }
+    .pageTitle h1,
+    &:lang(fr) .pageTitle h1 { font-size: 28px; }
+    .tabs button { font-size: 12px; }
+    .listing .glyph { display: none; }
+    .identityText,
+    .cellViews { margin-left: 0; }
+    .dialogHead h2 { font-size: 19px; }
+    .flowActions { flex-wrap: wrap; }
+    .flowActions .button { min-height: 45px; }
+    .flowActions .button:not(.outline) { flex: 1 0 auto; }
+  }
+  @media (max-height: 690px) and (max-width: 929px) {
+    .detailDialog .crest,
+    .previewDialog .crest { height: 88px; }
+    .detailDialog .lock-art,
+    .previewDialog .lock-art { width: 304px; top: 3px; }
+    .detailDialog .metrics { gap: 11px; }
+    .detailDialog .detailActions { margin-top: 15px; }
+    .detailDialog .privacy { margin-bottom: 12px; }
+    .detailDialog .badge { margin-top: 7px; }
+    .detailDialog .rule { margin-block: 13px; }
+  }
+  @media (pointer: coarse) {
+    .tabs button { min-height: 44px; }
+    .sortMenu .pop :is(button, a) { min-height: 44px; }
+    .sortMenu .navbtn,
+    .search { min-height: 44px; }
+    .button { min-height: 44px; }
+  }
+}

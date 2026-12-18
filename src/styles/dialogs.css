@@ -1,0 +1,115 @@
+.dashboard {
+  .dialog {
+    color: var(--fg);
+    background: var(--panel);
+    padding: 0;
+    border: 1px solid var(--stroke);
+    border-radius: 18px;
+    max-width: min(470px, 100vw - 32px);
+    width: 100%;
+    max-height: calc(100dvh - 40px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    box-shadow: 0 22px 85px #0004;
+    isolation: isolate;
+    scrollbar-width: thin;
+  }
+  .dialog[open] { animation: arrive 0.18s cubic-bezier(0.2, 0.9, 0.3, 1); }
+  .dialog::backdrop { background: var(--veil); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
+  .dialog:has(+ dialog[open])::backdrop { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .dialog:has(+ dialog[open]) .dialogInner { pointer-events: none; }
+  .dialogHead,
+  .flowActions { display: flex; justify-content: space-between; align-items: center; gap: 13px; }
+  .dialogHead { padding: 22px 21px 0 26px; }
+  .dialogHead h2 { outline: 0; font-size: 23px; letter-spacing: -0.047em; }
+  .closeLayer { border-radius: 50%; margin-right: -3px; }
+  .flowInner {
+    display: grid;
+    gap: 19px;
+    padding: 20px 26px 25px;
+    font-size: 14px;
+    color: var(--text);
+    line-height: 1.58;
+  }
+  .flowActions {
+    border-top: 1px solid var(--rule);
+    padding: 18px 25px;
+    justify-content: flex-end;
+    background: var(--faint);
+    border-radius: 0 0 18px 18px;
+  }
+  .flowActions .button { font-size: 13.5px; padding-inline: 16px; }
+  .targetLine,
+  .warningLine,
+  .safe { display: flex; align-items: center; gap: 12px; }
+  .targetLine { padding: 14px; border: 1px solid var(--line); background: var(--field); border-radius: 12px; }
+  .targetLine > span:last-child { display: grid; gap: 2px; min-width: 0; }
+  .targetLine strong { font-weight: 600; letter-spacing: -0.015em; color: var(--fg); overflow-wrap: anywhere; }
+  .targetLine code { color: var(--dim); }
+  .warningLine { align-items: flex-start; font-size: 13px; gap: 9px; color: var(--dim); line-height: 1.5; }
+  .warningLine svg { margin-top: 1px; color: var(--accent); }
+  .warningLine svg { color: var(--dim); }
+  .warningLine { margin-top: -9px; }
+  .alias-field { display: grid; gap: 7px; min-inline-size: 0; }
+  .alias-field label {
+    display: flex;
+    align-items: center;
+    color: var(--fg);
+    font-weight: 590;
+    gap: 9px;
+    font-size: 13.5px;
+  }
+  .alias-field label small { font-size: 12.5px; color: var(--dim); font-weight: 420; }
+  .alias-field .aliasHelp { font-size: 12.5px; color: var(--dim); line-height: 1.45; }
+  .alias-field input[type="text"] {
+    border-radius: 10px;
+    background: var(--field);
+    border: 1px solid var(--stroke);
+    width: 100%;
+    color: var(--fg);
+  }
+  .alias-field input[type="text"] { height: 45px; padding: 0 13px; }
+  .alias-field input[type="text"]::placeholder { color: var(--quiet); opacity: 1; }
+  .alias-field input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+  .createDialog { max-width: min(548px, 100vw - 30px); }
+  .previewDialog .dialogHead,
+  .detailDialog .dialogHead {
+    padding: 11px 16px 10px 22px;
+    background: var(--faint);
+    border-bottom: 1px solid var(--rule);
+  }
+  .previewDialog .dialogHead h2,
+  .detailDialog .dialogHead h2 { font: 550 13.5px/1.5 var(--body); letter-spacing: -0.012em; color: var(--text); }
+  .receiver { text-align: center; }
+  .receiver .crest { height: 144px; }
+  .receiver .lock-art { top: 10px; width: 482px; }
+  .receiverInner { display: grid; gap: 14px; place-items: center; padding: 4px 30px 28px; }
+  .receiver h3 { font-size: 27px; letter-spacing: -0.05em; outline: 0; }
+  .receiver p { max-width: 356px; color: var(--text); font-size: 14px; line-height: 1.58; }
+  .receiver p.safe { color: var(--mint); font-size: 12.5px; font-weight: 580; gap: 6px; line-height: 1.35; }
+  .receiver .button { min-height: 46px; margin-top: 8px; width: 100%; }
+  .detailDialog { max-width: min(438px, 100vw - 26px); }
+  .detailDialog .privacy { margin: 0 23px 24px; }
+  .toast {
+    position: fixed;
+    z-index: 40;
+    bottom: calc(26px + env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 9px;
+    align-items: center;
+    max-width: calc(100% - 28px);
+    width: max-content;
+    background: var(--raised);
+    border: 1px solid var(--stroke);
+    box-shadow: var(--pop-shade);
+    border-radius: 12px;
+    padding: 12px 18px;
+    font-size: 14px;
+    font-weight: 540;
+    pointer-events: none;
+    animation: toastIn 0.18s ease-out;
+  }
+  .toast svg { color: var(--mint); }
+}

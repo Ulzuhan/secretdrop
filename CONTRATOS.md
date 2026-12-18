@@ -55,6 +55,45 @@ titular, vivo y no quemado; y excluye lo de otras cuentas y lo que no tiene
 dueño. **Cómo** lo consiga —índice en memoria, lectura por petición, lo que
 sea— es asunto suyo.
 
+## Panel del titular
+
+El listado anterior conserva su contrato. La interfaz autenticada usa
+`GET /api/account/secrets`. Devuelve `now` y una matriz `secrets` con
+`id`, `createdAt`, `expiresAt`, `maxViews`, `viewCount`, `state` y, si existe,
+`closedAt`. Los tiempos son milisegundos desde la época Unix. Solo incluye
+registros del `sub` autenticado. Omite el titular, el correo, el criptograma,
+el IV y los permisos. Los alias viven en la pestaña y la vista del
+destinatario no consume lecturas.
+
+| Estado | Condición |
+| --- | --- |
+| `unopened` | Enlace activo con cero lecturas |
+| `opened` | Enlace activo con lecturas pendientes tras el primer uso |
+| `spent` | Última lectura consumida |
+| `revoked` | Revocación manual confirmada |
+| `expired` | Plazo cumplido y pendiente de limpieza |
+
+El servidor excluye los cierres a partir del séptimo día desde `burnedAt`.
+La caducidad sin consumo final no genera un registro nuevo. Si una página
+ve caducar un enlace, puede conservar su resumen en memoria hasta la
+recarga, con el mismo límite máximo. Esto no retrasa el borrado del servidor.
+
+`POST /api/account/secrets/<id>/revoke` exige la misma cuenta y las
+comprobaciones de origen de las escrituras. No necesita cuerpo. Bajo el
+bloqueo del ID se comprueba el titular y se guarda la lápida con
+`burned: true`, `burnedAt`, `revoked: true`, el contador real y los campos
+`iv` y `ciphertext` vacíos. El 200 devuelve `secret` con el resumen
+confirmado. Repetir la revocación conserva la fecha de cierre original.
+Un ID ausente o ajeno devuelve 404. Uno agotado o caducado aún presente
+devuelve 410. Un fallo de escritura devuelve 503 y no confirma el cierre.
+Una lectura que obtuviera primero el bloqueo puede haber usado una vista.
+
+Ambas rutas del panel exigen la cookie y `X-SecretDrop-Panel`. La página
+autenticada entrega en `data-panel-id` una marca ligada a la sesión.
+Si no coincide o la sesión caduca, el servidor devuelve 401. La interfaz
+descarta los datos del panel. En las rutas anteriores de creación se valida
+la marca si se recibe, por compatibilidad con los clientes existentes.
+
 ## Lo que hay que reproducir a propósito
 
 La cuota cuenta lápidas y mezcla dos medidas. `saveNewMeta()` recorre todos los
@@ -77,7 +116,7 @@ criptograma hasta 256 Ki caracteres, iv hasta 256.
 | Estado del registro | `GET /api/secrets/<id>` |
 |---|---|
 | vivo | 200 con criptograma, cuenta la vista, quema en el último uso |
-| ya quemado / lápida | 410 |
+| agotado o revocado / lápida | 410 |
 | caducado | 410 si todavía está registrado, 404 una vez eliminado |
 | heredado sin `owner` | 200; su enlace vive, pero no sale en ningún listado |
 | id desconocido o con forma inválida | 404 |
