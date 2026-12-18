@@ -84,18 +84,35 @@ await new Promise((listo) => idp.listen(Number(PUERTO_IDP), "127.0.0.1", listo))
 // Fallo único después de confirmar el PUT en el servidor de pruebas.
 let perderConfirmacion = false;
 let lecturaConSesion = false;
+let lecturasExplicitas = 0;
+let lecturaInvalida = false;
+let truncarLectura = false;
 
 // ── Y el HTTPS de delante, para que las cookies puedan ser `Secure` ──
 const proxy = createHttpsServer(
   { cert: readFileSync(CERT), key: readFileSync(LLAVE) },
   (req, res) => {
-    if (req.method === "GET" && /^\/api\/secrets\/[^/]+$/.test(req.url) && req.headers.cookie) {
-      lecturaConSesion = true;
+    const lectura = req.method === "POST" && /^\/api\/secrets\/[^/]+\/reveal$/.test(req.url);
+    if (lectura) {
+      lecturasExplicitas++;
+      if (req.headers.cookie || req.headers.referer) lecturaConSesion = true;
+      if (!/^[\w-]{22}$/.test(req.headers["x-secretdrop-reveal"] || "")) lecturaInvalida = true;
     }
+    if (req.method === "GET" && /^\/api\/secrets\/[^/]+$/.test(req.url)) lecturaInvalida = true;
     const salida = httpRequest(
       { host: "127.0.0.1", port: Number(PUERTO_APP), path: req.url, method: req.method,
         headers: { ...req.headers, "x-forwarded-proto": "https" } },
       (respuesta) => {
+        if (truncarLectura && lectura && respuesta.statusCode === 200) {
+          truncarLectura = false;
+          respuesta.resume();
+          res.writeHead(200, {
+            "Content-Type": "application/json",
+            "X-SecretDrop-Read": respuesta.headers["x-secretdrop-read"],
+            "Cache-Control": "no-store",
+          }).end('{"ciphertext":');
+          return;
+        }
         if (perderConfirmacion && req.method === "PUT" && respuesta.statusCode === 200) {
           perderConfirmacion = false;
           respuesta.resume();
@@ -286,11 +303,35 @@ try {
   await visor.goto(enlace, { waitUntil: "networkidle" });
   await visor.locator(".sealed button").waitFor();
   check("el visor espera antes de consumir", salidasVisor.some(u => u.includes("/api/secrets/")), false);
+  await visor.locator(".sd-skip").press("Enter");
+  check("saltar al contenido no cambia la clave", visor.url() === enlace, true);
+  check("el foco llega a la lectura", await visor.evaluate(() => document.activeElement.matches("main")), true);
+  await otro.setOffline(true);
+  await visor.locator(".offline-notice").waitFor();
+  check("sin red no se puede gastar una lectura", await visor.locator(".sealed button").isDisabled(), true);
+  await otro.setOffline(false);
+  await visor.locator(".sealed button:enabled").waitFor();
+  check("la reconexión conserva el enlace sin pedir el secreto", visor.url() === enlace && lecturasExplicitas === 0, true);
   await visor.locator(".sealed button").press("Enter");
   await visor.waitForSelector("pre", { timeout: 15_000 });
   check("descifra el secreto", (await visor.locator("pre").first().innerText()).trim() === TEXTO_CLARO, true);
+  await visor.locator('[data-action="hide"]').press("Enter");
+  await visor.locator('[data-action="unhide"]:focus').waitFor();
+  check("ocultar retira el texto del DOM", await visor.locator("pre").count(), 0);
+  await visor.keyboard.press("Enter");
+  await visor.locator('.sd-reading-title h1:focus').waitFor();
   for (const lang of ["es", "fr", "de", "en"]) {
     await idioma(visor, lang);
+    const meta = await visor.evaluate(() => ({
+      locale: document.querySelector('meta[property="og:locale"]').content,
+      title: document.querySelector('meta[property="og:title"]').content,
+      private: !document.querySelector('link[rel=canonical],meta[property="og:url"]'),
+      description: document.querySelector('meta[name=description]').content,
+      twitter: document.querySelector('meta[name="twitter:description"]').content,
+    }));
+    check(`tarjeta en ${lang} sin datos privados`, meta.locale.startsWith(lang + "_") && meta.private &&
+      meta.title === await visor.title() && meta.twitter === meta.description &&
+      ![clave, TEXTO_CLARO, new URL(enlace).pathname.split("/").pop()].some(v => JSON.stringify(meta).includes(v)), true);
     check(`visor en ${lang} sin exponer la clave`, new URL(visor.url()).hash, "");
     check("el cambio de idioma conserva el texto", await visor.locator("pre").textContent() === TEXTO_CLARO, true);
   }
@@ -390,6 +431,27 @@ try {
   check("la clave recuperada descifra el mensaje", await entrega.locator("pre").textContent() === TEXTO_CLARO, true);
   await lector.close();
   await idioma(pagina, "en");
+
+  console.log("\nEntrega interrumpida después del consumo");
+  const sesionCorte = await navegador.newContext({ ignoreHTTPSErrors: true, storageState: sesionGuardada });
+  const emisorCorte = await sesionCorte.newPage();
+  await emisorCorte.goto(BASE, { waitUntil: "networkidle" });
+  await componerSecreto(emisorCorte, TEXTO_CLARO);
+  const destinoCorte = await emisorCorte.locator(".copy-row input").inputValue();
+  const visorCorte = await sesionCorte.newPage();
+  await visorCorte.goto(destinoCorte);
+  await visorCorte.locator(".sealed button").waitFor();
+  const antes = lecturasExplicitas;
+  truncarLectura = true;
+  await visorCorte.locator(".sealed button").evaluate(b => { b.click(); b.click(); });
+  await visorCorte.locator(".ending a").waitFor();
+  check("confirma el corte después del consumo", await visorCorte.locator(".ending h1").innerText(), "Delivery interrupted");
+  check("una sola petición y sin clave ni mensaje", lecturasExplicitas === antes + 1 &&
+    !new URL(visorCorte.url()).hash && !await visorCorte.locator("pre").count(), true);
+  await visorCorte.reload();
+  await visorCorte.locator(".ending a").waitFor();
+  check("recargar no vuelve a pedirlo", lecturasExplicitas, antes + 1);
+  await sesionCorte.close();
 
   console.log("\nCaducidad sin sondeo de red");
   const sinRed = await navegador.newContext({ ignoreHTTPSErrors: true, storageState: sesionGuardada });
@@ -507,7 +569,8 @@ try {
     if (invitado === contexto) await vista.close();
     else await invitado.close();
   }
-  check("la petición de lectura omite las cookies incluso con sesión", lecturaConSesion, false);
+  check("el visor usa peticiones explícitas con un intento aleatorio", lecturasExplicitas > 0 && !lecturaInvalida, true);
+  check("la lectura omite las cookies y el referente incluso con sesión", lecturaConSesion, false);
 
   console.log("\nSalir");
   await pagina.goto(`${BASE}/`, { waitUntil: "networkidle" });

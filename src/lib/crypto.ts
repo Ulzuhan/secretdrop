@@ -24,6 +24,11 @@ export function validKey(fragment: string): boolean {
   return base64UrlEncode(base64UrlDecode(fragment)) === fragment;
 }
 
+/** One random identifier per button activation, unrelated to the secret key. */
+export function generateReadAttempt(): string {
+  return base64UrlEncode(crypto.getRandomValues(new Uint8Array(16)));
+}
+
 /** A generated password is independent of the key created for the link. */
 export function generatePassword(): string {
   return base64UrlEncode(crypto.getRandomValues(new Uint8Array(18)));

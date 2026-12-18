@@ -31,6 +31,12 @@ bounty.
   page in a browser can still send its normal site cookies.
 - **Reading consumes.** Fetching ciphertext spends a view even if delivery
   fails or a well-formed key turns out to belong to another message.
+- **One explicit reveal per attempt.** A random per-click identifier lets the
+  server refuse transport replays without sending the ciphertext again. Only
+  per-record hashes are stored. Spent records retain the final proof until
+  cleanup. Revoked records retain none. The legacy consuming GET has no such
+  identifier and remains available for older clients. Avoid retries at proxies.
+  Do not log the reveal header or complete URLs.
 - **Creation retries** require an authenticated session and a signed, single-ID
   permission valid for 15 minutes. Its signature binds the account, ID and
   deadline. Keep the header out of logs. The tab keeps the recovery key in

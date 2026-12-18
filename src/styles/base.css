@@ -1,4 +1,11 @@
 * { box-sizing: border-box }
+.sd-skip {
+  position: fixed; z-index: 1000; top: 10px; left: 12px; transform: translateY(-160%);
+  border-radius: 10px; padding: 12px 18px; font-weight: 650;
+  background: var(--text); color: var(--bg);
+}
+.sd-skip:focus { transform: none }
+main[tabindex="-1"]:focus { outline: none }
 body {
   margin: 0;
   color: var(--text);

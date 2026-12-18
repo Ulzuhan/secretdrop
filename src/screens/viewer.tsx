@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { Retention } from "../components/retention";
 import { Reading, type ReadInfo } from "../delivery/reading";
@@ -20,7 +20,21 @@ type State =
   | { kind: "missing" }
   | { kind: "nokey" }
   | { kind: "corrupt" }
+  | { kind: "limited" }
+  | { kind: "blocked" }
+  | { kind: "lost" }
   | { kind: "error" };
+
+const online = () => navigator.onLine !== false;
+
+function watchNetwork(update: () => void) {
+  window.addEventListener("online", update);
+  window.addEventListener("offline", update);
+  return () => {
+    window.removeEventListener("online", update);
+    window.removeEventListener("offline", update);
+  };
+}
 
 function initial(): State {
   if (!routeParams().id) return { kind: "missing" };
@@ -57,7 +71,7 @@ export function Viewer({ hosted }: { hosted: boolean }) {
   }, []);
 
   async function reveal() {
-    if (pending.current || state.kind !== "sealed") return;
+    if (pending.current || state.kind !== "sealed" || !online()) return;
     const { id } = routeParams();
     const key = location.hash.slice(1);
     if (!id || !validKey(key)) {
@@ -65,19 +79,22 @@ export function Viewer({ hosted }: { hosted: boolean }) {
       return;
     }
     // La entrada de historial sólo recuerda que el visor se cerró. La URL se
-    // limpia antes del GET, también si se navega durante la entrega.
+    // limpia antes de la petición, también si se navega durante la entrega.
     try {
       history.replaceState({ secretClosed: true }, "", location.pathname + location.search);
     } catch {
-      setState({ kind: "error" });
+      setState({ kind: "blocked" });
       return;
     }
     const request = new AbortController();
     pending.current = request;
     setState({ kind: "loading" });
+    // Cubre también una respuesta que se atasca a mitad del cuerpo.
+    const timeout = window.setTimeout(() => request.abort(), 20_000);
     try {
       const fetched = await fetchSecret(id, request.signal);
-      if (request.signal.aborted) return;
+      window.clearTimeout(timeout);
+      if (pending.current !== request) return;
       if (fetched.kind !== "ok") {
         setState({ kind: fetched.kind });
         return;
@@ -85,7 +102,7 @@ export function Viewer({ hosted }: { hosted: boolean }) {
       const { ciphertext, iv, expiresAt, maxViews, viewCount, burned } = fetched.data;
       try {
         const plaintext = await decryptSecret(ciphertext, iv, key);
-        if (!request.signal.aborted) {
+        if (pending.current === request) {
           setState({
             kind: "decrypted",
             data: { expiresAt, maxViews, viewCount, burned },
@@ -93,11 +110,12 @@ export function Viewer({ hosted }: { hosted: boolean }) {
           });
         }
       } catch {
-        if (!request.signal.aborted) setState({ kind: "corrupt" });
+        if (pending.current === request) setState({ kind: "corrupt" });
       }
     } catch {
-      if (!request.signal.aborted) setState({ kind: "error" });
+      if (pending.current === request) setState({ kind: "error" });
     } finally {
+      window.clearTimeout(timeout);
       if (pending.current === request) pending.current = null;
     }
   }
@@ -111,7 +129,7 @@ export function Viewer({ hosted }: { hosted: boolean }) {
           <Reading info={state.data} content={state.content} finish={() => setState({ kind: "closed" })} />
         </section>
       ) : (
-        <Screen state={state} />
+        <Screen key={state.kind} state={state} />
       )}
       <Retention hosted={hosted} viewer />
     </main>
@@ -120,6 +138,7 @@ export function Viewer({ hosted }: { hosted: boolean }) {
 
 function Sealed({ onReveal }: { onReveal: () => void }) {
   const { t } = useI18n();
+  const connected = useSyncExternalStore(watchNetwork, online);
   return (
     <section className="panel sealed">
       <LockArt />
@@ -129,7 +148,11 @@ function Sealed({ onReveal }: { onReveal: () => void }) {
       </span>
       <h1>{t("sealed")}</h1>
       <p id="read-warning">{t("sealedDesc")}</p>
-      <button type="button" className="btn primary" aria-describedby="read-warning" onClick={onReveal}>
+      <div role="status" id="read-network">
+        {!connected && <p className="offline-notice"><Icon name="wifi" size={19} />{t("offline")}</p>}
+      </div>
+      <button type="button" className="btn primary" disabled={!connected}
+        aria-describedby={connected ? "read-warning" : "read-warning read-network"} onClick={onReveal}>
         <Icon name="unlock" />
         {t("reveal")}
       </button>
@@ -145,21 +168,34 @@ const symbols = {
   missing: "lock",
   nokey: "key",
   corrupt: "alert",
-  error: "alert",
+  limited: "timer",
+  blocked: "key",
+  lost: "alert",
+  error: "wifi",
 } as const satisfies Record<Exclude<State["kind"], "decrypted" | "sealed">, IconName>;
 
 function Screen({ state }: { state: Exclude<State, { kind: "sealed" | "decrypted" }> }) {
   const { t } = useI18n();
   const kind = state.kind;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    heading.current?.focus();
+    if (kind !== "loading") return;
+    const delay = window.setTimeout(() => setWaiting(true), 3000);
+    return () => window.clearTimeout(delay);
+  }, [kind]);
   return (
-    <section className="panel ending" role="status">
+    <section className="panel ending">
       <span className="glyph">
         <Icon name={symbols[kind]} size={28} className={kind === "loading" ? "spin" : ""} />
       </span>
-      <h1>{t(kind)}</h1>
-      {kind !== "loading" && (
+      <h1 tabIndex={-1} ref={heading} aria-describedby="read-result">{t(kind)}</h1>
+      {kind === "loading" ? (
+        <p id="read-result" role="status">{waiting ? t("awaitingDelivery") : ""}</p>
+      ) : (
         <>
-          <p>{t(`${kind}Desc`)}</p>
+          <p id="read-result">{t(`${kind}Desc`)}</p>
           <a href="/" className="btn">
             <Icon name="home" />
             {t("home")}

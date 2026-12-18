@@ -95,7 +95,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/secrets", s.crear)
 	mux.HandleFunc("POST /api/creation-tickets", s.ticketCreacion)
 	mux.HandleFunc("PUT /api/secrets/{id}", s.crear)
+	// GET queda para clientes anteriores. El visor nuevo usa una operación
+	// explícita por intento, incluso en reenvíos de transporte.
 	mux.HandleFunc("GET /api/secrets/{id}", s.consumir)
+	mux.HandleFunc("POST /api/secrets/{id}/reveal", s.consumir)
 	mux.HandleFunc("POST /api/cleanup", s.limpiar)
 	mux.HandleFunc("GET /api/auth/login", s.login)
 	mux.HandleFunc("GET /api/auth/callback", s.callback)
@@ -131,7 +134,7 @@ func (s *Server) conRecuperacion(siguiente http.Handler) http.Handler {
 					escribirJSON(w, http.StatusInternalServerError, map[string]any{"error": "Internal server error"})
 					return
 				}
-				s.paginaError(w, http.StatusInternalServerError, "500", "Something went wrong", "The page could not be loaded right now.")
+				s.paginaError(w, r, http.StatusInternalServerError)
 			}
 		}()
 		siguiente.ServeHTTP(w, r)
@@ -245,16 +248,14 @@ func (s *Server) portada(w http.ResponseWriter, r *http.Request) {
 			escribirJSON(w, http.StatusNotFound, map[string]any{"error": "Not found"})
 			return
 		}
-		if s.recursos.JS != "" {
+		if s.recursos["notfound"].JS != "" {
 			s.documentoConEstado(w, r, http.StatusNotFound, datos{
-				Pagina:      "notfound",
-				NoIndex:     true,
-				Titulo:      "Not found — SecretDrop",
-				Descripcion: "There is nothing at this address.",
+				Pagina:  "notfound",
+				NoIndex: true,
 			})
 			return
 		}
-		s.paginaError(w, http.StatusNotFound, "404", "Nothing at this address", "The link may be mistyped, or there is nothing here.")
+		s.paginaError(w, r, http.StatusNotFound)
 		return
 	}
 	cuenta := s.cuenta(r)
@@ -274,31 +275,32 @@ func (s *Server) portada(w http.ResponseWriter, r *http.Request) {
 	}
 	s.documento(w, r, datos{
 		Pagina: pantalla, Email: correo, PanelID: panelID, NoIndex: cuenta != nil,
-		Titulo:      "SecretDrop — one-time secrets, encrypted in your browser",
-		Descripcion: "Share a secret with a time and read limit. Your browser encrypts it before sending the encrypted message and its metadata. The key stays in the link.",
-		Canonica:    s.canonica("/"),
 	})
 }
 
-var plantillaError = template.Must(template.New("error").Parse(`<!doctype html><html lang="en"><head>
+var plantillaError = template.Must(template.New("error").Parse(`<!doctype html><html lang="{{.Lang}}"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex,nofollow"><title>{{.Titulo}} — SecretDrop</title>
-<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0c11;color:#e6e8ef;font:400 16px/1.6 system-ui,sans-serif;padding:2rem}main{max-width:30rem;text-align:center;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:2rem;background:#12141d}p.k{margin:0 0 .5rem;font:500 12px/1 ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:#949bb0}h1{margin:0 0 .75rem;font-size:1.5rem}p{margin:0 0 1.4rem;color:#949bb0}a{display:inline-block;padding:.55rem 1rem;border-radius:10px;background:#ff7a45;color:#120a06;font-weight:600;text-decoration:none}</style>
-</head><body><main><p class="k">{{.Codigo}}</p><h1>{{.Titulo}}</h1><p>{{.Mensaje}}</p><a href="/">Go to SecretDrop</a></main></body></html>`))
+<meta name="robots" content="noindex,nofollow"><title>{{.Title}} · SecretDrop</title><meta name="description" content="{{.Description}}">
+<style>body{box-sizing:border-box;margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0c11;color:#e6e8ef;font:400 16px/1.6 system-ui,sans-serif;padding:2rem}main{max-width:30rem;text-align:center;border:1px solid rgba(255,255,255,.12);border-radius:16px;padding:2rem;background:#12141d}p.k{margin:0 0 .5rem;font:500 12px/1 ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:#949bb0}h1{margin:0 0 .75rem;font-size:1.5rem}p{margin:0 0 1.4rem;color:#949bb0}a{display:inline-block;padding:.55rem 1rem;border-radius:10px;background:#c4adff;color:#150c30;font-weight:600;text-decoration:none}</style>
+</head><body><main><p class="k">{{.Code}}</p><h1>{{.Title}}</h1><p>{{.Description}}</p><a href="/">{{.Home}}</a></main></body></html>`))
 
-func (s *Server) paginaError(w http.ResponseWriter, estado int, codigo, titulo, mensaje string) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.WriteHeader(estado)
-	_ = plantillaError.Execute(w, map[string]string{
-		"Codigo":  codigo,
-		"Titulo":  titulo,
-		"Mensaje": mensaje,
-	})
+func (s *Server) paginaError(w http.ResponseWriter, r *http.Request, estado int) {
+	lang := s.languageHeaders(w, r, true)
+	s.html(w, estado)
+	page := "failure"
+	if estado == http.StatusNotFound {
+		page = "notfound"
+	}
+	text := languages[lang]
+	_ = plantillaError.Execute(w, struct {
+		copyPage
+		Lang, Home string
+		Code       int
+	}{text.Pages[page], lang, text.Home, estado})
 }
 
 // visor: la pantalla que descifra. **No lee ni consume el almacén.** El consumo
-// es la petición explícita del visor a /api/secrets/<id>, y sin clave en el
+// es el POST explícito del visor a /api/secrets/<id>/reveal. Sin clave en el
 // fragmento no llega a hacerla. Renderizar aquí convertiría abrir un enlace
 // —o que lo abriera un previsualizador de mensajería— en gastar el secreto.
 //
@@ -311,8 +313,6 @@ func (s *Server) visor(w http.ResponseWriter, r *http.Request) {
 	}
 	s.documento(w, r, datos{
 		Pagina: "viewer", SecretID: id, NoIndex: true,
-		Titulo:      "SecretDrop",
-		Descripcion: "A one-time secret, decrypted in your browser.",
 	})
 }
 
@@ -369,13 +369,13 @@ func (s *Server) canonica(ruta string) string {
 
 type datos struct {
 	Pagina, Email, SecretID, PanelID       string
-	Titulo, Descripcion                    string
-	Canonica                               string
+	Lang, Noscript                         string
+	Card                                   preview
+	Choices                                map[string]preview
 	NoIndex                                bool
 	Nonce, JS, Alta, CuentaURL, SessionURL string
-	Imagen                                 string
 	Footer, Hosted                         bool
-	CSS                                    []string
+	CSS, Preload                           []string
 }
 
 func (s *Server) documento(w http.ResponseWriter, r *http.Request, d datos) {
@@ -383,14 +383,13 @@ func (s *Server) documento(w http.ResponseWriter, r *http.Request, d datos) {
 }
 
 func (s *Server) documentoConEstado(w http.ResponseWriter, r *http.Request, estado int, d datos) {
+	d.Lang = s.languageHeaders(w, r, d.NoIndex)
+	d.Noscript = languages[d.Lang].Noscript
+	d.Choices = s.previews(d.Pagina)
+	d.Card = d.Choices[d.Lang]
 	d.Nonce = s.html(w, estado)
-	d.JS, d.CSS = s.recursos.JS, s.recursos.CSS
-	// Como en Next: la tarjeta sólo declara imagen si hay host público con el
-	// que construir una URL absoluta. Una og:image relativa no la resuelve
-	// ningún previsualizador.
-	if s.publicHost != "" {
-		d.Imagen = s.canonica("/og.jpg")
-	}
+	p := s.recursos[d.Pagina]
+	d.JS, d.CSS, d.Preload = p.JS, p.CSS, p.Preload
 	d.Alta = os.Getenv("SECRETDROP_ENROLL_URL")
 	d.CuentaURL = os.Getenv("SECRETDROP_ACCOUNT_URL")
 	if s.oidc != nil {
@@ -409,32 +408,42 @@ func (s *Server) documentoConEstado(w http.ResponseWriter, r *http.Request, esta
 // html/template y no concatenación: escapa por contexto, así que ni una
 // variable de entorno rara ni un id pueden salirse de su atributo.
 var plantilla = template.Must(template.New("doc").Parse(
-	`<!doctype html><html lang="en" data-kc-host="secretdrop"><head>
+	`<!doctype html><html lang="{{.Lang}}" data-kc-host="secretdrop"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <script nonce="{{.Nonce}}">(function(){try{var s=localStorage.getItem("color-scheme");if(s==="light"||s==="dark"){var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=s;}}catch(_){}})();</script>
 <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0b0c11" media="(prefers-color-scheme: dark)">
-<title>{{.Titulo}}</title>
-<meta name="description" content="{{.Descripcion}}">
+<title>{{.Card.Title}}</title>
+<meta name="description" content="{{.Card.Description}}">
 {{if .NoIndex}}<meta name="robots" content="noindex, nofollow">{{end}}
-{{if .Canonica}}<link rel="canonical" href="{{.Canonica}}">
-<meta property="og:url" content="{{.Canonica}}">{{end}}
-<meta property="og:title" content="{{.Titulo}}">
-<meta property="og:description" content="{{.Descripcion}}">
+{{if .Card.URL}}<link rel="canonical" href="{{.Card.URL}}">
+<meta property="og:url" content="{{.Card.URL}}">
+{{range $lang, $card := .Choices}}<link rel="alternate" hreflang="{{$lang}}" href="{{$card.URL}}">
+{{end}}<link rel="alternate" hreflang="x-default" href="{{.Choices.en.URL}}">
+{{end}}<meta property="og:title" content="{{.Card.Title}}">
+<meta property="og:description" content="{{.Card.Description}}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="SecretDrop">
-<meta property="og:locale" content="en_US">
-{{if .Imagen}}<meta property="og:image" content="{{.Imagen}}">
-<meta property="og:image:width" content="760">
-<meta property="og:image:height" content="475">
-<meta property="og:image:alt" content="SecretDrop: a secret that has already been read, with nothing left on the server">
-{{end}}<meta name="twitter:card" content="summary_large_image">
-{{range .CSS}}<link rel="stylesheet" href="{{.}}">
+<meta property="og:locale" content="{{.Card.Locale}}">
+<meta name="twitter:title" content="{{.Card.Title}}">
+<meta name="twitter:description" content="{{.Card.Description}}">
+{{if .Card.Image}}<meta property="og:image" content="{{.Card.Image}}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="{{.Card.Alt}}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="{{.Card.Image}}">
+<meta name="twitter:image:alt" content="{{.Card.Alt}}">
+{{else}}<meta name="twitter:card" content="summary">
+{{end}}<script id="sd-metadata" type="application/json" nonce="{{.Nonce}}">{{.Choices}}</script>
+{{range .Preload}}<link rel="modulepreload" nonce="{{$.Nonce}}" href="{{.}}">
+{{end}}{{range .CSS}}<link rel="stylesheet" href="{{.}}">
 {{end}}</head>
 <body>
-<noscript><p style="margin:2rem;font:16px system-ui,sans-serif;color:#e6e8ef">SecretDrop encrypts and decrypts in your browser, so it needs JavaScript enabled.</p></noscript>
+<noscript><p style="margin:2rem;font:16px/1.5 system-ui,sans-serif;color:CanvasText;background:Canvas">{{.Noscript}}</p></noscript>
 <div id="app" data-page="{{.Pagina}}"{{if .Email}} data-email="{{.Email}}"{{end}}{{if .PanelID}} data-panel-id="{{.PanelID}}"{{end}}{{if .SecretID}} data-secret-id="{{.SecretID}}"{{end}}{{if .Alta}} data-enroll-url="{{.Alta}}"{{end}}{{if .CuentaURL}} data-account-url="{{.CuentaURL}}"{{end}}{{if .SessionURL}} data-session-url="{{.SessionURL}}"{{end}}{{if .Footer}} data-footer-links="on"{{end}}{{if .Hosted}} data-hosted="kaicorp"{{end}}></div>
 {{if .JS}}<script type="module" nonce="{{.Nonce}}" src="{{.JS}}"></script>{{end}}
 </body></html>
@@ -609,14 +618,69 @@ func (s *Server) crear(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// Un formulario o una navegación no pueden solicitar una revelación. Con
+// no-referrer los navegadores pueden mandar Origin: null. En ese caso sigue
+// siendo obligatoria la cabecera explícita, sin habilitar CORS.
+func (s *Server) lecturaExplicita(r *http.Request) bool {
+	for _, name := range []string{"Sec-Purpose", "Purpose", "X-Moz"} {
+		for _, value := range r.Header.Values(name) {
+			v := strings.ToLower(value)
+			if strings.Contains(v, "prefetch") || strings.Contains(v, "prerender") {
+				return false
+			}
+		}
+	}
+	if dest := r.Header.Get("Sec-Fetch-Dest"); dest != "" && dest != "empty" {
+		return false
+	}
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+		return false
+	}
+	if r.Method == http.MethodGet {
+		return true
+	}
+	marker := r.Header.Values("X-SecretDrop-Reveal")
+	if len(marker) != 1 || len(marker[0]) != 22 {
+		return false
+	}
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(marker[0])
+	return err == nil && len(raw) == 16 &&
+		(r.Header.Get("Origin") == "null" || s.mismoOrigen(r))
+}
+
 func (s *Server) consumir(w http.ResponseWriter, r *http.Request) {
+	// ServeMux también dirige HEAD al manejador de GET.
+	if r.Method == http.MethodHead {
+		w.Header().Set("Allow", "GET, PUT")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return
+	}
+	if !s.lecturaExplicita(r) {
+		escribirJSON(w, http.StatusForbidden, map[string]any{"error": "Explicit read required"})
+		return
+	}
+	w.Header().Set("X-SecretDrop-Read", "not-counted")
 	if s.limitar(w, r, "read:", 120, time.Minute) {
 		return
 	}
+	if r.Context().Err() != nil {
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusRequestTimeout)
+		return
+	}
+	w.Header().Del("X-SecretDrop-Read")
 	// Leer NO pide cuenta: quien recibe el enlace no tiene por qué tenerla.
 	id := r.PathValue("id")
-	meta, err := s.store.Consume(id)
+	var attempt string
+	if r.Method == http.MethodPost {
+		attempt = r.Header.Get("X-SecretDrop-Reveal")
+	}
+	meta, err := s.store.ConsumeOnce(id, attempt)
 	switch {
+	case errors.Is(err, store.ErrReplay):
+		w.Header().Set("X-SecretDrop-Read", "counted")
+		escribirJSON(w, http.StatusConflict, map[string]any{"error": "Read already counted"})
 	case errors.Is(err, store.ErrNotFound):
 		escribirJSON(w, http.StatusNotFound, map[string]any{"error": "Secret not found"})
 	case errors.Is(err, store.ErrExpired):
@@ -626,6 +690,8 @@ func (s *Server) consumir(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		escribirJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "Secret could not be consumed safely"})
 	default:
+		// La lectura ya está confirmada aunque el cuerpo se interrumpa.
+		w.Header().Set("X-SecretDrop-Read", "counted")
 		escribirJSON(w, http.StatusOK, map[string]any{
 			"id": meta.ID, "ciphertext": meta.Ciphertext, "iv": meta.IV,
 			"expiresAt": meta.ExpiresAt, "maxViews": meta.MaxViews,

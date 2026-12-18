@@ -1,21 +1,30 @@
 import { ToolHeader, SignIn } from "./suite/ToolHeader";
-import { AccountMenu } from "./components/account-menu";
 import { Footer } from "./components/footer";
-import type { AppContext } from "./lib/context";
-import { Landing } from "./screens/landing";
-import { NotFound } from "./screens/not-found";
-import { Tool } from "./screens/tool";
-import { Viewer } from "./screens/viewer";
-import { useCallback, useEffect, useState } from "react";
+import { readContext, type AppContext } from "./lib/context";
+import { StrictMode, useCallback, useEffect, useState, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import "./styles/index.css";
 import { useI18n } from "./lib/i18n";
+import { updateMetadata } from "./lib/metadata";
 
-export function App({ ctx }: { ctx: AppContext }) {
+type Screen = (ctx: AppContext, onSessionLost: () => void) => ReactNode;
+type Account = (ctx: AppContext) => ReactNode;
+
+// Go selects the entry module. All decryption and reading code must already
+// be available before the visitor can spend a read.
+export function mount(screen: Screen, account?: Account) {
+  const root = document.getElementById("app");
+  if (!root) throw new Error("missing #app root");
+  createRoot(root).render(
+    <StrictMode>
+      <App ctx={readContext(root)} screen={screen} account={account} />
+    </StrictMode>,
+  );
+}
+
+function App({ ctx, screen, account }: { ctx: AppContext; screen: Screen; account?: Account }) {
   const { lang, t } = useI18n();
-  const title = t(ctx.page);
-  useEffect(() => {
-    document.documentElement.lang = lang;
-    document.title = title + " · SecretDrop";
-  }, [lang, title]);
+  useEffect(() => updateMetadata(lang), [lang]);
   const [sessionLost, setSessionLost] = useState(false);
   const onSessionLost = useCallback(() => {
     setSessionLost(true);
@@ -28,22 +37,19 @@ export function App({ ctx }: { ctx: AppContext }) {
   const signedIn = Boolean(ctx.email) && !sessionLost;
   return (
     <>
+      <button type="button" className="sd-skip" onClick={() => {
+        // A #main link would replace the viewer’s decryption key.
+        const main = document.querySelector("main");
+        if (main) {
+          main.tabIndex = -1;
+          main.focus();
+          main.scrollIntoView({ block: "start" });
+        }
+      }}>{t("skip")}</button>
       <ToolHeader current="secretdrop" languageNote="" showSwitcher={ctx.footerLinks} signedIn={signedIn}>
-        {ctx.page === "tool" && signedIn && ctx.email ? (
-          <AccountMenu email={ctx.email} accountUrl={ctx.accountUrl} />
-        ) : ctx.page === "landing" ? (
-          <SignIn />
-        ) : null}
+        {signedIn && account ? account(ctx) : ctx.page === "landing" ? <SignIn /> : null}
       </ToolHeader>
-      {ctx.page === "viewer" ? (
-        <Viewer hosted={ctx.hosted} />
-      ) : ctx.page === "notfound" ? (
-        <NotFound />
-      ) : ctx.page === "tool" ? (
-        <Tool hosted={ctx.hosted} onSessionLost={onSessionLost} />
-      ) : (
-        <Landing hosted={ctx.hosted} enrollUrl={ctx.enrollUrl} sessionUrl={ctx.sessionUrl} />
-      )}
+      {screen(ctx, onSessionLost)}
       <Footer showLinks={ctx.footerLinks} />
     </>
   );

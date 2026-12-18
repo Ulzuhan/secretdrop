@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Icon, type IconName } from "../ui/icons";
 import { useHideOnLeave } from "../hooks/use-hide-on-leave";
 import { useI18n } from "../lib/i18n";
@@ -35,15 +35,21 @@ function useCurtain(initial: number) {
   useEffect(() => {
     if (!seconds || hidden) return;
     if (!deadline.current) deadline.current = Date.now() + seconds * 1000;
+    // One wake-up per displayed second. Recalculate against the absolute
+    // deadline after focus or timer throttling.
+    let timer: number;
     function check() {
-      const remaining = Math.ceil((deadline.current - Date.now()) / 1000);
-      if (remaining <= 0) conceal();
-      else tick(remaining);
+      window.clearTimeout(timer);
+      const ms = deadline.current - Date.now();
+      if (ms <= 0) return conceal();
+      const remaining = Math.ceil(ms / 1000);
+      tick(remaining);
+      timer = window.setTimeout(check, ms - (remaining - 1) * 1000);
     }
-    const timer = window.setInterval(check, 250);
+    timer = window.setTimeout(check, Math.min(1000, Math.max(0, deadline.current - Date.now())));
     window.addEventListener("focus", check);
     return () => {
-      clearInterval(timer);
+      window.clearTimeout(timer);
       window.removeEventListener("focus", check);
     };
   }, [seconds, hidden, conceal]);
@@ -108,9 +114,35 @@ export function Reading({
   const { seconds, left, hidden, show, conceal } = useCurtain(isText ? 0 : 30);
   const heading = useRef<HTMLHeadingElement>(null);
   const last = !!info?.burned;
+  const unhide = useRef<HTMLButtonElement>(null);
+  const countdown = useId();
+  const hiddenHint = useId();
+  const expanded = useRef(false);
   useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-  }, []);
+    const collapsed = expanded.current && !big;
+    expanded.current = big;
+    // The old control may have been unmounted. Return to a safe control or
+    // title, never the plaintext, and leave other dialogs and menus alone.
+    function restoreFocus() {
+      if (document.hidden || !heading.current) return;
+      const reading = heading.current.closest(".sd-reading");
+      const active = document.activeElement;
+      if (active !== document.body && !reading?.contains(active)) return;
+      const expandButton = collapsed && reading?.querySelector<HTMLButtonElement>('[data-action="expand-text"]');
+      const target = hidden ? unhide.current : expandButton || heading.current;
+      target?.focus({ preventScroll: true });
+      const bounds = target?.getBoundingClientRect();
+      if (bounds && (bounds.top < 0 || bounds.bottom > window.innerHeight)) {
+        target?.scrollIntoView({ block: "nearest" });
+      }
+    }
+    if (!document.hidden) {
+      restoreFocus();
+      return;
+    }
+    document.addEventListener("visibilitychange", restoreFocus);
+    return () => document.removeEventListener("visibilitychange", restoreFocus);
+  }, [hidden, big]);
   const Title = info ? "h1" : "h3";
   const timer = seconds ? d.hideIn + " " + left + " s" : d.noAuto;
   const body = (
@@ -123,7 +155,8 @@ export function Reading({
           {d[kind]}
         </Title>
         {info && (
-          <span className="sd-count" aria-label={t("reads") + " " + info.viewCount + " / " + info.maxViews}>
+          <span className="sd-count">
+            <span className="sd-sr">{t("reads")} </span>
             <Icon name="eye" size={16} />
             {info.viewCount} / {info.maxViews}
           </span>
@@ -136,11 +169,12 @@ export function Reading({
         </p>
       )}
       {hidden ? (
-        <div className="sd-protected" role="status">
+        <div className="sd-protected">
           <Icon name="eyeOff" size={30} />
-          <strong>{d.hidden}</strong>
-          <p>{d.hiddenBody}</p>
-          <button className="btn sd-tint" data-action="unhide" type="button" onClick={() => show(seconds)}>
+          <strong role="status">{d.hidden}</strong>
+          <p id={hiddenHint}>{d.hiddenBody}</p>
+          <button ref={unhide} className="btn sd-tint" data-action="unhide" type="button"
+            aria-describedby={hiddenHint} onClick={() => show(seconds)}>
             <Icon name="eye" />
             {d.showAgain}
           </button>
@@ -188,10 +222,11 @@ export function Reading({
               ) : (
                 <Icon name="timer" size={16} />
               )}
-              <span>{timer}</span>
+              <span id={countdown} role="timer" aria-live="off">{timer}</span>
               <Icon name="chevron" size={14} />
               <select
-                aria-label={timer + " · " + d.auto}
+                aria-label={d.auto}
+                aria-describedby={countdown}
                 value={seconds}
                 data-action="timer"
                 onChange={(e) => show(Number(e.target.value))}

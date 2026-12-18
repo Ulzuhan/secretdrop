@@ -16,8 +16,8 @@ function valid(value: string | null): value is Locale {
   return !!value && Object.hasOwn(catalog.langs, value);
 }
 function initial(): Locale {
-  const query = new URLSearchParams(location.search).get("lang");
-  if (location.pathname === "/" && !location.hash && valid(query)) return query;
+  const query = new URLSearchParams(location.search).getAll("lang");
+  if (query.length === 1 && valid(query[0])) return query[0];
   try {
     const saved = localStorage.getItem("kc-lang");
     if (valid(saved)) return saved;

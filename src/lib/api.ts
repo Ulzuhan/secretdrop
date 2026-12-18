@@ -3,6 +3,7 @@
  * por aquí jamás.
  */
 
+import { generateReadAttempt } from "./crypto";
 import { syncServerClock } from "./time";
 
 export type LinkState = "opened" | "unopened" | "revoked" | "spent" | "expired";
@@ -182,31 +183,47 @@ export async function createSecret(
 }
 
 export type Fetched =
-  { kind: "ok"; data: SecretPayload } | { kind: "burned" | "expired" | "missing" | "error"; message: string };
+  | { kind: "ok"; data: SecretPayload }
+  | { kind: "burned" | "expired" | "missing" | "lost" | "limited" | "error" };
 
-/**
- * Consume UNA vista. Se llama sólo con clave en mano: pedir el criptograma
- * gasta el secreto aunque luego no se pueda descifrar.
- */
+function complete(data: SecretPayload | null, id: string): data is SecretPayload {
+  return data !== null && data.id === id &&
+    typeof data.ciphertext === "string" && !!data.ciphertext &&
+    typeof data.iv === "string" && !!data.iv &&
+    Number.isSafeInteger(data.expiresAt) && data.expiresAt > 0 && data.expiresAt <= 8.64e15 &&
+    Number.isInteger(data.maxViews) && data.maxViews >= 1 && data.maxViews <= 10 &&
+    Number.isInteger(data.viewCount) && data.viewCount > 0 && data.viewCount <= data.maxViews &&
+    data.burned === (data.viewCount === data.maxViews);
+}
+
+// Una pulsación, una operación no idempotente. No reintentar ni recurrir al
+// GET antiguo: el servidor puede haber descontado ya la última lectura.
 export async function fetchSecret(id: string, signal: AbortSignal): Promise<Fetched> {
-  const res = await fetch(`/api/secrets/${encodeURIComponent(id)}`, {
+  const res = await fetch(`/api/secrets/${encodeURIComponent(id)}/reveal`, {
+    method: "POST",
     signal,
-    // This public read also runs when a signed-in sender opens their link.
+    mode: "same-origin",
     credentials: "omit",
     referrerPolicy: "no-referrer",
     redirect: "error",
     cache: "no-store",
-    headers: { accept: "application/json" },
+    headers: { accept: "application/json", "X-SecretDrop-Reveal": generateReadAttempt() },
   });
-  if (res.ok) return { kind: "ok", data: await res.json() };
-  const err = await errorOf(res, "Could not retrieve the secret");
-  if (res.status === 404) return { kind: "missing", message: err.message };
-  if (res.status === 410) {
-    return /expired/i.test(err.message)
-      ? { kind: "expired", message: err.message }
-      : { kind: "burned", message: err.message };
+  const read = res.headers.get("X-SecretDrop-Read");
+  if (res.status === 409 && read === "counted") return { kind: "lost" };
+  if (res.status === 429 && read === "not-counted") return { kind: "limited" };
+  if (res.status === 200) {
+    const data = await res.json().catch(() => null);
+    if (complete(data, id)) return { kind: "ok", data };
+    return { kind: read === "counted" ? "lost" : "error" };
   }
-  return { kind: "error", message: err.message };
+  if (res.status === 404 || res.status === 410) {
+    const err = await errorOf(res, "");
+    if (res.status === 404 && err.message === "Secret not found") return { kind: "missing" };
+    if (res.status === 410 && err.message === "Secret expired") return { kind: "expired" };
+    if (res.status === 410 && err.message === "Secret already burned") return { kind: "burned" };
+  }
+  return { kind: "error" };
 }
 
 export async function signOut(): Promise<string> {

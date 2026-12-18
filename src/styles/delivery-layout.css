@@ -88,7 +88,8 @@
  .sd-sheet-head h2 { font-size:21px }
  .sd-sheet .sd-mini { width:40px;height:40px }
  .sd-share-sheet,.sd-edit-sheet,.sd-reader-sheet { margin:auto auto 0;width:100%;max-height:calc(100dvh - 10px);padding-bottom:env(safe-area-inset-bottom);border-radius:19px 19px 0 0 }
- .sd-reading .sd-mini { width:39px;height:39px }
+ .sd-reading .sd-mini { width:44px;height:44px }
+ .sd-reading :is(.sd-read-tools button,.sd-timer) { min-height:44px }
  .sd-values { padding:0 10px 0 13px }
  .sd-pair { gap:1px }
  .sd-pair b { font-size:13.5px }

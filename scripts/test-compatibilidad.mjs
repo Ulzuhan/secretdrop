@@ -9,6 +9,7 @@
  * Lo lanza `test-compatibilidad.sh`, que arranca y para cada implementación en
  * su turno y comprueba que el puerto queda libre en medio.
  */
+import { randomBytes } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { BASE, api, check, crear, resumen, sesion } from "./comun.mjs";
 
@@ -85,8 +86,22 @@ if (paso === "verificar-go") {
   persisted(e.s1, 1, true);
   persisted(e.s2, 1, false);
   persisted(e.s3, 0, false);
-  const resto = await consumir(e.s2);
+  const intento = randomBytes(16).toString("base64url");
+  const revelar = async (id) => {
+    const r = await fetch(`${BASE}/api/secrets/${id}/reveal`, {
+      method: "POST", headers: { "X-SecretDrop-Reveal": intento },
+    });
+    return {status:r.status, body:await r.json()};
+  };
+  const resto = await revelar(e.s2);
   check("el uso previo se conserva", [resto.status, resto.body.viewCount, resto.body.burned], [200, 2, true]);
+  check("una repetición no recupera el último uso", (await revelar(e.s2)).status, 409);
+  const s7 = (await crear(A, { ttlHours: 2, maxViews: 2 })).body;
+  check("se consume una sola lectura nueva", (await revelar(s7.id)).body.viewCount, 1);
+  const repeticion = await revelar(s7.id);
+  check("el reenvío no entrega otra copia", [repeticion.status, !!repeticion.body.ciphertext], [409,false]);
+  check("sin identificador de intento en claro", JSON.stringify(meta(s7.id)).includes(intento), false);
+  persisted(s7.id,1,false);
   const listaA = await listar(A);
   check(`A sigue entrando con la cookie de ${anterior}`, listaA.status, 200);
   check("  y ve lo suyo sin gastar", listaA.body.secrets?.some((s) => s.id === e.s3), true);
@@ -115,7 +130,7 @@ if (paso === "verificar-go") {
   persisted(s5.id, 0, false);
   persisted(e.s2, 2, true);
   persisted(e.s3, 1, true);
-  guardar({ ...e, s5: s5.id, s6: s6.id });
+  guardar({ ...e, s5: s5.id, s6: s6.id, s7: s7.id });
   resumen();
 }
 
@@ -128,6 +143,11 @@ if (paso === "verificar-node") {
   const listaA = await listar(A);
   check(`${anterior} lee lo que creó Go`, listaA.body.secrets?.some((s) => s.id === e.s5), true);
   check("y lo entrega", (await consumir(e.s5)).body.burned, true);
+
+  persisted(e.s7,1,false);
+  const ultima = await consumir(e.s7);
+  check("el servidor anterior puede terminar el enlace con huella", [ultima.status, ultima.body.viewCount, ultima.body.burned], [200,2,true]);
+  check("el enlace con huella se agota al volver", (await consumir(e.s7)).status,410);
 
   // Lo importante de una vuelta atrás: nada de lo gastado vuelve.
   for (const [nombre, id] of [["el que gastó el baseline", e.s1], ["el que agotó la candidata", e.s2], ["el que gastó la candidata", e.s3]]) {

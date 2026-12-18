@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+- Localize page titles, descriptions, social cards and error pages in English,
+  Spanish, French and German. Keep private URLs out of share previews.
+- Protect explicit reads against duplicate delivery after a connection failure.
+  Preserve the key while offline and distinguish interrupted and unconfirmed
+  deliveries. Never restore a spent read.
+- Improve keyboard focus, timer announcements and touch controls. Load only
+  the assets needed for each page and serve precompressed static bundles.
+
 ## 0.9.15 — 2026-12-18
 
 - Compose passwords, credentials, code and messages with a local recipient

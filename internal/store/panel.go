@@ -90,6 +90,7 @@ func (s *Store) Revoke(owner, id string) (Link, error) {
 		return Link{}, ErrExpired
 	}
 	m.IV, m.Ciphertext = "", ""
+	m.ReadProofs = [10]string{}
 	m.Burned, m.BurnedAt, m.Revoked = true, now, true
 	if err := s.escribir(m); err != nil {
 		return Link{}, ErrStorage
