@@ -34,6 +34,14 @@ bounty.
   memory. The server reuses the existing record without resetting its limits.
 - **The last view burns before it is served.** A tombstone without ciphertext is
   persisted first. The usage record is eligible for deletion after seven days.
+- **The account dashboard** lists link metadata for the authenticated OIDC
+  subject. Requests carry a session-bound marker to detect an account change
+  in another tab. The preview never fetches ciphertext. Optional aliases are
+  explicit, tab-local labels. Avoid putting private data in them.
+- **Revocation is final.** The owner can block future reads. The store serializes
+  revocation and consumption, preserves the actual counter and removes the
+  encrypted payload before confirming. An earlier read may still be delivered.
+  Spent and revoked records share the same seven-day retention.
 - **Expiry blocks access immediately.** Cleanup runs at startup and once per
   minute. Disk errors and downtime can delay file removal.
 - **One process per store.** Locks, quotas and rate limits are process-local;
@@ -49,7 +57,7 @@ bounty.
 - Reading a secret twice, or reading one without the fragment key.
 - Any path where the plaintext or the key reaches the server, a log or a third party.
 - Listing, reading or deleting another account's secrets.
-- Resurrecting a consumed or expired secret, or defeating the tombstone.
+- Resurrecting a consumed, revoked or expired secret, or defeating the tombstone.
 - Forging or replaying a session; bypassing the origin check, the quota or the
   rate limits.
 - Anything that makes the viewer render attacker-controlled markup or script.

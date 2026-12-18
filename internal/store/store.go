@@ -19,9 +19,8 @@ import (
 	"time"
 )
 
-// Meta es el registro tal y como está en disco. `omitempty` en los dos últimos
-// porque Node los omite: un registro heredado no tiene `owner`, y uno vivo no
-// tiene `burnedAt`.
+// Meta conserva el formato de los registros anteriores. Una revocación
+// también es una lápida burned, incluso para lectores que ignoran revoked.
 type Meta struct {
 	ID         string `json:"id"`
 	Ciphertext string `json:"ciphertext"`
@@ -33,6 +32,7 @@ type Meta struct {
 	Burned     bool   `json:"burned"`
 	BurnedAt   int64  `json:"burnedAt,omitempty"`
 	Owner      string `json:"owner,omitempty"`
+	Revoked    bool   `json:"revoked,omitempty"`
 }
 
 // TombstoneTTL: una lápida se conserva siete días para poder responder «ya se
@@ -113,7 +113,8 @@ func (s *Store) leerDisco(id string) (Meta, error) {
 	if err := json.Unmarshal(raw, &meta); err != nil {
 		return meta, err
 	}
-	if meta.ID != id || meta.ExpiresAt <= 0 || meta.MaxViews <= 0 {
+	if meta.ID != id || meta.ExpiresAt <= 0 || meta.MaxViews <= 0 ||
+		(meta.Revoked && (!meta.Burned || meta.BurnedAt <= 0 || meta.IV != "" || meta.Ciphertext != "")) {
 		return Meta{}, ErrStorage
 	}
 	return meta, nil
@@ -362,7 +363,7 @@ func (s *Store) List(owner string) []Meta {
 	defer s.mu.RUnlock()
 	var vivos []Meta
 	for _, meta := range s.index {
-		if !meta.Burned && !meta.due(ahora) && meta.Owner != "" && meta.Owner == owner {
+		if !meta.Burned && meta.ViewCount < meta.MaxViews && !meta.due(ahora) && meta.Owner != "" && meta.Owner == owner {
 			meta.Ciphertext = ""
 			meta.IV = ""
 			vivos = append(vivos, meta)

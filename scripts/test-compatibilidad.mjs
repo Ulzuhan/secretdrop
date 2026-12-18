@@ -10,7 +10,7 @@
  * su turno y comprueba que el puerto queda libre en medio.
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { BASE, check, crear, resumen, sesion } from "./comun.mjs";
+import { BASE, api, check, crear, resumen, sesion } from "./comun.mjs";
 
 const paso = process.argv[2];
 const anterior = process.env.SECRETDROP_COMPAT_PREVIOUS_LABEL ?? "Node 0.7.3";
@@ -97,13 +97,25 @@ if (paso === "verificar-go") {
   const s5 = (await crear(A, { ttlHours: 2, maxViews: 1 })).body;
   check("la candidata crea sobre el almacén anterior", s5?.id?.length, 12);
   check("  y gasta uno del baseline", (await consumir(e.s3)).body.burned, true);
+  // Una revocación manual con lecturas pendientes también debe impedir
+  // la entrega al volver a un servidor que aún no conoce el panel.
+  const s6 = (await crear(A, { ttlHours: 2, maxViews: 3 })).body;
+  check("usa una de las tres lecturas", (await consumir(s6.id)).body.viewCount, 1);
+  const home = await (await fetch(BASE + "/", { headers: { cookie: A } })).text();
+  const panel = home.match(/data-panel-id="([\w-]+)"/)?.[1];
+  check("la página autenticada identifica la sesión", Boolean(panel), true);
+  const receipt = await api(`/api/account/secrets/${s6.id}/revoke`, {
+    cookie: A, metodo: "POST", cabeceras: { "X-SecretDrop-Panel": panel },
+  });
+  check("la candidata retira el enlace", [receipt.status, receipt.body?.secret?.state], [200, "revoked"]);
+  persisted(s6.id, 1, true);
   // Y revoca a otra cuenta, para comprobar el sentido contrario al volver.
   check("la candidata revoca a C", await revocar("sub-c"), 200);
 
   persisted(s5.id, 0, false);
   persisted(e.s2, 2, true);
   persisted(e.s3, 1, true);
-  guardar({ ...e, s5: s5.id });
+  guardar({ ...e, s5: s5.id, s6: s6.id });
   resumen();
 }
 
@@ -121,6 +133,9 @@ if (paso === "verificar-node") {
   for (const [nombre, id] of [["el que gastó el baseline", e.s1], ["el que agotó la candidata", e.s2], ["el que gastó la candidata", e.s3]]) {
     check(`${nombre} sigue gastado`, (await consumir(id)).status, 410);
   }
+  check(`${anterior} respeta el enlace revocado con dos lecturas pendientes`, (await consumir(e.s6)).status, 410);
+  persisted(e.s6, 1, true);
+  check("mantiene la marca de revocación de la candidata", meta(e.s6).revoked, true);
   check("y el listado de A queda vacío", (await listar(A)).body.secrets?.length, 0);
 
   // Ni los permisos: las dos revocaciones siguen en pie, la escribiera quien

@@ -123,7 +123,7 @@ function Sealed({ onReveal }: { onReveal: () => void }) {
 }
 
 const symbols = {
-  closed: "lock", loading: "refresh", burned: "flame", expired: "clock", missing: "link",
+  closed: "lock", loading: "refresh", burned: "lock", expired: "lock", missing: "lock",
   nokey: "key", corrupt: "alert", error: "alert",
 } as const satisfies Record<Exclude<State["kind"], "decrypted" | "sealed">, IconName>;
 

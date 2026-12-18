@@ -4,6 +4,7 @@ import { serverNow } from "../lib/time";
 import { useI18n } from "../lib/i18n";
 import { Icon } from "../ui/icons";
 import { LockArt } from "../ui/lock-art";
+import type { Locale } from "../dashboard/copy";
 
 export interface ShareableSecret {
   id: string;
@@ -12,7 +13,9 @@ export interface ShareableSecret {
   maxViews: number;
 }
 
-export function ShareResult({ secret, onReset, onInactive }: {
+export function ShareResult({ secret, onReset, onInactive, ui, onDone }: {
+  ui: Locale;
+  onDone: () => void;
   secret: ShareableSecret | "inactive";
   onReset: () => void;
   onInactive: () => void;
@@ -43,7 +46,7 @@ export function ShareResult({ secret, onReset, onInactive }: {
 
   if (secret === "inactive") {
     return (
-      <section className="panel result">
+      <section className="result">
         <LockArt />
         <div className="result-content" role="status">
           <h2><Icon name="clock" size={24} />{t("inactive")}</h2>
@@ -57,7 +60,7 @@ export function ShareResult({ secret, onReset, onInactive }: {
   }
 
   return (
-    <section className="panel result">
+    <section className="result">
       <LockArt />
       <div className="result-content">
         <h2 ref={heading} tabIndex={-1}><Icon name="check" size={24} />{t("ready")}</h2>
@@ -78,9 +81,14 @@ export function ShareResult({ secret, onReset, onInactive }: {
           <span><Icon name="eye" />{t("maxReads")} <b>{secret.maxViews}</b></span>
           <span><Icon name="clock" />{t("expires")} <b>{date(secret.expiresAt)}</b></span>
         </div>
-        <button type="button" className="btn" onClick={onReset}>
-          <Icon name="plus" />{t("new")}
-        </button>
+        <div className="result-actions">
+          <button type="button" className="btn" onClick={onReset}><Icon name="plus" />{t("new")}</button>
+          <button type="button" className="btn" data-action="open-link" onClick={() => {
+            if (serverNow() >= secret.expiresAt) onInactive();
+            else window.open(secret.url, "_blank", "noopener,noreferrer");
+          }}><Icon name="external" size={16} />{ui.t.openLink}</button>
+          <button type="button" className="btn primary" data-action="done" onClick={onDone}>{ui.t.done}</button>
+        </div>
       </div>
     </section>
   );

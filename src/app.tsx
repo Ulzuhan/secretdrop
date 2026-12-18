@@ -6,7 +6,7 @@ import { Landing } from "./screens/landing";
 import { NotFound } from "./screens/not-found";
 import { Tool } from "./screens/tool";
 import { Viewer } from "./screens/viewer";
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useI18n } from "./lib/i18n";
 
 export function App({ ctx }: { ctx: AppContext }) {
@@ -16,11 +16,20 @@ export function App({ ctx }: { ctx: AppContext }) {
     document.documentElement.lang = lang;
     document.title = title + " · SecretDrop";
   }, [lang, title]);
-  const signedIn = Boolean(ctx.email);
+  const [sessionLost, setSessionLost] = useState(false);
+  const onSessionLost = useCallback(() => {
+    setSessionLost(true);
+    const root = document.getElementById("app");
+    if (root) {
+      delete root.dataset.email;
+      delete root.dataset.panelId;
+    }
+  }, []);
+  const signedIn = Boolean(ctx.email) && !sessionLost;
   return (
     <>
       <ToolHeader current="secretdrop" languageNote="" showSwitcher={ctx.footerLinks} signedIn={signedIn}>
-        {ctx.page === "tool" && ctx.email ? (
+        {ctx.page === "tool" && signedIn && ctx.email ? (
           <AccountMenu email={ctx.email} accountUrl={ctx.accountUrl} />
         ) : ctx.page === "landing" ? (
           <SignIn />
@@ -31,7 +40,7 @@ export function App({ ctx }: { ctx: AppContext }) {
       ) : ctx.page === "notfound" ? (
         <NotFound />
       ) : ctx.page === "tool" ? (
-        <Tool hosted={ctx.hosted} />
+        <Tool hosted={ctx.hosted} onSessionLost={onSessionLost} />
       ) : (
         <Landing hosted={ctx.hosted} enrollUrl={ctx.enrollUrl} sessionUrl={ctx.sessionUrl} />
       )}

@@ -23,6 +23,22 @@ La API anterior sigue disponible. Si se vuelve a una imagen sin las nuevas
 rutas, el cliente nuevo no convierte un reintento en otro POST. Los enlaces
 creados siguen siendo compatibles con el formato anterior.
 
+## Panel de la cuenta
+
+El proxy debe permitir `GET /api/account/secrets` y
+`POST /api/account/secrets/<id>/revoke`. Conserva `X-SecretDrop-Panel` en
+estas rutas y en la creación. El navegador obtiene esta marca del HTML de
+su sesión. Exclúyela de los registros y evita almacenar en caché el HTML
+de la cuenta y las respuestas de la API. Conserva `Origin` y `Sec-Fetch-Site`.
+
+No se necesita migrar los datos, configurar nuevos secretos de entorno ni
+ampliar las copias. Una revocación de enlace usa la misma lápida que el
+último consumo, con `revoked: true` y el contador real. Para volver a la
+versión anterior cambia la imagen y conserva el volumen actual. Recarga
+las pestañas del panel tras el cambio. La imagen anterior también respeta
+`burned: true`. El archivo `revocaciones.json` sigue reservado para las
+revocaciones de sesión del proveedor.
+
 ## Parada ordenada
 
 Al recibir `SIGTERM` el proceso deja de admitir conexiones y **espera** hasta

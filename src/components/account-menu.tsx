@@ -1,5 +1,6 @@
 import { useNavigation } from "../suite/ToolHeader";
 import { useEffect, useId, useRef, useState } from "react";
+import { saveLabels } from "../dashboard/aliases";
 import { signOut } from "../lib/api";
 import { Icon } from "../ui/icons";
 
@@ -58,6 +59,7 @@ export function AccountMenu({ email, accountUrl }: { email: string; accountUrl: 
 
   const leave = async () => {
     setLeaving(true);
+    saveLabels({});
     window.location.href = await signOut();
   };
 

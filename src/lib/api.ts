@@ -5,7 +5,10 @@
 
 import { syncServerClock } from "./time";
 
+export type LinkState = "opened" | "unopened" | "revoked" | "spent" | "expired";
 export interface SecretSummary {
+  state: LinkState;
+  closedAt?: number;
   id: string;
   expiresAt: number;
   maxViews: number;
@@ -44,13 +47,71 @@ async function errorOf(res: Response, fallback: string): Promise<ApiError> {
   return new ApiError(message, res.status);
 }
 
-export async function listSecrets(): Promise<SecretSummary[]> {
-  const res = await fetch("/api/secrets", { headers: { accept: "application/json" } });
+function panelHeaders() {
+  const view = document.getElementById("app")?.dataset.panelId;
+  if (!view) throw new ApiError("Account changed", 401);
+  return { accept: "application/json", "X-SecretDrop-Panel": view };
+}
+
+// Desestructurar el contrato explícito. Ni siquiera ante una respuesta
+// inesperada queremos propagar datos ajenos al panel.
+export function readSummary(row: SecretSummary): SecretSummary {
+  const { id, createdAt, expiresAt, viewCount, maxViews, state, closedAt } = row;
+  if (
+    typeof id !== "string" ||
+    !/^[A-Za-z0-9_-]{12}$/.test(id) ||
+    !Number.isSafeInteger(createdAt) ||
+    !Number.isSafeInteger(expiresAt) ||
+    expiresAt <= createdAt ||
+    createdAt < 0 ||
+    expiresAt > 8.64e15 ||
+    !Number.isInteger(viewCount) ||
+    !Number.isInteger(maxViews) ||
+    maxViews < 1 ||
+    maxViews > 10 ||
+    viewCount < 0 ||
+    viewCount > maxViews ||
+    !["opened", "unopened", "spent", "expired", "revoked"].includes(state) ||
+    (state === "unopened" && viewCount !== 0) ||
+    (state === "opened" && (!viewCount || viewCount >= maxViews)) ||
+    (closedAt !== undefined && (!Number.isSafeInteger(closedAt) || closedAt < 0 || closedAt > 8.64e15)) ||
+    (state === "revoked" && !closedAt)
+  )
+    throw new Error("Invalid link summary");
+  return { id, createdAt, expiresAt, viewCount, maxViews, state, closedAt };
+}
+
+export async function listSecrets(signal: AbortSignal): Promise<{ items: SecretSummary[]; now: number }> {
+  const res = await fetch("/api/account/secrets", {
+    signal,
+    headers: panelHeaders(),
+    redirect: "error",
+    cache: "no-store",
+  });
   if (!res.ok) throw await errorOf(res, "Could not load your secrets");
   const data = await res.json();
-  if (!Array.isArray(data?.secrets)) throw new Error("Invalid secret list");
+  if (!Array.isArray(data?.secrets) || !Number.isSafeInteger(data?.now) || data.now <= 0)
+    throw new Error("Invalid secret list");
+  const items: SecretSummary[] = data.secrets.map(readSummary);
+  if (new Set(items.map((s) => s.id)).size !== items.length) throw new Error("Duplicated link summary");
   syncServerClock(res.headers.get("date"));
-  return data.secrets;
+  return { items, now: data.now };
+}
+
+export async function revokeLink(id: string, signal: AbortSignal): Promise<SecretSummary> {
+  if (!/^[A-Za-z0-9_-]{12}$/.test(id)) throw new Error("Invalid identifier");
+  const res = await fetch(`/api/account/secrets/${id}/revoke`, {
+    method: "POST",
+    signal,
+    headers: panelHeaders(),
+    redirect: "error",
+    cache: "no-store",
+  });
+  if (!res.ok) throw await errorOf(res, "Could not revoke link");
+  const data = readSummary((await res.json()).secret);
+  if (data.id !== id || data.state !== "revoked") throw new Error("Unconfirmed revocation");
+  syncServerClock(res.headers.get("date"));
+  return data;
 }
 
 export interface CreationTicket {
@@ -70,42 +131,58 @@ export interface EncryptedRequest {
 // versiones antiguas si falta esta ruta: ese POST no reconoce reintentos.
 export async function requestTicket(signal: AbortSignal): Promise<CreationTicket> {
   const res = await fetch("/api/creation-tickets", {
-    method: "POST", signal, redirect: "error", cache: "no-store",
-    headers: { accept: "application/json" },
+    method: "POST",
+    signal,
+    redirect: "error",
+    cache: "no-store",
+    headers: panelHeaders(),
   });
   if (!res.ok) throw await errorOf(res, "Could not start creation");
   syncServerClock(res.headers.get("date"));
   const data = await res.json();
-  if (typeof data?.id !== "string" || !/^[A-Za-z0-9_-]{12}$/.test(data.id) ||
-    !Number.isSafeInteger(data.retryUntil) || typeof data.ticket !== "string" ||
-    !/^\d+\.[A-Za-z0-9_-]{43}$/.test(data.ticket) || data.ticket.split(".")[0] !== String(data.retryUntil)) {
+  if (
+    typeof data?.id !== "string" ||
+    !/^[A-Za-z0-9_-]{12}$/.test(data.id) ||
+    !Number.isSafeInteger(data.retryUntil) ||
+    typeof data.ticket !== "string" ||
+    !/^\d+\.[A-Za-z0-9_-]{43}$/.test(data.ticket) ||
+    data.ticket.split(".")[0] !== String(data.retryUntil)
+  ) {
     throw new Error("Invalid creation ticket");
   }
   return data;
 }
 
 export async function createSecret(
-  body: EncryptedRequest, permit: CreationTicket, signal: AbortSignal,
+  body: EncryptedRequest,
+  permit: CreationTicket,
+  signal: AbortSignal,
 ): Promise<CreatedSecret> {
   const res = await fetch(`/api/secrets/${permit.id}`, {
-    method: "PUT", signal, redirect: "error", cache: "no-store",
-    headers: { "content-type": "application/json", accept: "application/json", "Idempotency-Key": permit.ticket },
+    method: "PUT",
+    signal,
+    redirect: "error",
+    cache: "no-store",
+    headers: { ...panelHeaders(), "content-type": "application/json", "Idempotency-Key": permit.ticket },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw await errorOf(res, "Could not create the secret");
   syncServerClock(res.headers.get("date"));
   const data = await res.json();
   // También una respuesta 2xx truncada o ajena deja la creación sin confirmar.
-  if (data?.id !== permit.id || data.maxViews !== body.maxViews ||
-    !Number.isSafeInteger(data.expiresAt) || data.expiresAt <= permit.retryUntil) {
+  if (
+    data?.id !== permit.id ||
+    data.maxViews !== body.maxViews ||
+    !Number.isSafeInteger(data.expiresAt) ||
+    data.expiresAt <= permit.retryUntil
+  ) {
     throw new Error("Invalid creation response");
   }
   return data;
 }
 
 export type Fetched =
-  | { kind: "ok"; data: SecretPayload }
-  | { kind: "burned" | "expired" | "missing" | "error"; message: string };
+  { kind: "ok"; data: SecretPayload } | { kind: "burned" | "expired" | "missing" | "error"; message: string };
 
 /**
  * Consume UNA vista. Se llama sólo con clave en mano: pedir el criptograma
@@ -113,7 +190,9 @@ export type Fetched =
  */
 export async function fetchSecret(id: string, signal: AbortSignal): Promise<Fetched> {
   const res = await fetch(`/api/secrets/${encodeURIComponent(id)}`, {
-    signal, redirect: "error", cache: "no-store",
+    signal,
+    redirect: "error",
+    cache: "no-store",
     headers: { accept: "application/json" },
   });
   if (res.ok) return { kind: "ok", data: await res.json() };
