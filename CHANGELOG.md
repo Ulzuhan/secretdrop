@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## 0.9.16 — 2026-12-18
 
 - Localize page titles, descriptions, social cards and error pages in English,
   Spanish, French and German. Keep private URLs out of share previews.
