@@ -2,12 +2,4 @@
 @import "./tokens.css";
 @import "./base.css";
 @import "./components.css";
-@import "./landing.css";
-@import "./tool.css";
-@import "./dialogs.css";
-@import "./delivery.css";
-@import "./composer.css";
-@import "./dashboard-layout.css";
-@import "./viewer.css";
-@import "./delivery-layout.css";
 @import "./retention.css";

@@ -23,6 +23,25 @@ La API anterior sigue disponible. Si se vuelve a una imagen sin las nuevas
 rutas, el cliente nuevo no convierte un reintento en otro POST. Los enlaces
 creados siguen siendo compatibles con el formato anterior.
 
+## Lectura y vistas previas
+
+Permite `POST /api/secrets/<id>/reveal` y conserva las cabeceras de entrada
+`X-SecretDrop-Reveal`, `Origin` y `Sec-Fetch-Site` y la de respuesta
+`X-SecretDrop-Read`. Desactiva la caché y los reintentos del proxy en todas
+las lecturas. Excluye los valores de esas cabeceras de los registros.
+No utilices un ID real en una comprobación de disponibilidad. Usa
+`GET /api/health`. El visor anterior conserva su GET de consumo.
+
+La marca opcional `readProofs` se escribe con el contador. No hay migración
+del volumen. En una reversión, recarga el enlace original con el visor de la
+versión anterior. Ese visor no ofrece la deduplicación de la versión nueva.
+La política de copias de mensajes y revocaciones permanece intacta.
+
+Solo los archivos estáticos con hash en `/assets/` negocian la variante gzip.
+Conserva `Vary: Accept-Encoding`. El HTML sigue siendo privado y sin caché.
+Las tarjetas públicas se regeneran con `node scripts/render-cards.mjs` tras
+instalar las dependencias de desarrollo y Chromium.
+
 ## Panel de la cuenta
 
 El proxy debe permitir `GET /api/account/secrets` y

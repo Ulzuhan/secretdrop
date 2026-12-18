@@ -133,6 +133,30 @@ algún límite se ejecuta una limpieza y se vuelve a calcular la cuota una
 vez antes de responder 507. Un registro pendiente de limpieza puede liberar
 espacio en ese mismo intento. Una lápida reciente sigue contando.
 
+## Lectura explícita y cortes de conexión
+
+El visor usa `POST /api/secrets/<id>/reveal` con `X-SecretDrop-Reveal`,
+un valor nuevo de 16 bytes aleatorios en base64url canónico sin relleno por
+pulsación. Es independiente de la clave. Se omiten cookies y referente.
+El servidor exige la cabecera y rechaza las precargas, las navegaciones
+directas identificadas por el navegador y las peticiones de otro sitio.
+El GET de clientes anteriores sigue disponible. HEAD devuelve 405 sin leer.
+
+- El contador y la huella de cada intento se guardan en la misma escritura
+  bajo el bloqueo del ID. El campo opcional `readProofs` admite hasta diez
+  huellas del ID y del intento, con SHA-256 truncado a 16 bytes. Al agotarse
+  el enlace solo queda la última. Una revocación elimina todas.
+- El éxito lleva `X-SecretDrop-Read: counted`. Un reenvío reconocido recibe
+  409 con esa misma señal, sin criptograma ni otro descuento. Los intentos
+  independientes conservan el límite normal. El 429 del limitador anterior
+  al consumo lleva `X-SecretDrop-Read: not-counted`.
+- La pérdida de la respuesta no permite recuperar una lectura. Ante un
+  corte sin confirmación el visor indica la incertidumbre y no lanza otro
+  intento. El plazo de 20 segundos incluye la descarga del cuerpo.
+- La dirección privada no aparece en las etiquetas sociales, en el mapa del
+  sitio ni en los enlaces alternativos de idioma. El visor y el panel tienen
+  `noindex` y `no-store`. Solo la portada anuncia URL canónica y alternativas.
+
 ## Lo que está congelado
 
 **Almacén** — `/data/<id>/meta.json`, ids base64url de 12 caracteres (9 bytes),

@@ -7,6 +7,7 @@ package store
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -33,6 +35,9 @@ type Meta struct {
 	BurnedAt   int64  `json:"burnedAt,omitempty"`
 	Owner      string `json:"owner,omitempty"`
 	Revoked    bool   `json:"revoked,omitempty"`
+	// Huellas por registro de intentos aleatorios, nunca de la clave o del
+	// mensaje. Como máximo una por lectura. Los registros antiguos las omiten.
+	ReadProofs [10]string `json:"readProofs,omitzero"`
 }
 
 // TombstoneTTL: una lápida se conserva siete días para poder responder «ya se
@@ -51,6 +56,7 @@ var (
 	ErrNotFound = errors.New("not_found")
 	ErrExpired  = errors.New("expired")
 	ErrBurned   = errors.New("burned")
+	ErrReplay   = errors.New("read_already_counted")
 	ErrStorage  = errors.New("storage_error")
 	ErrQuota    = errors.New("quota")
 	ErrConflict = errors.New("creation_conflict")
@@ -197,6 +203,13 @@ func (s *Store) borrar(id string) error {
 // devolver el criptograma: si se cae entre una cosa y otra se consume sin
 // entregar, que es el lado por el que hay que equivocarse.
 func (s *Store) Consume(id string) (Meta, error) {
+	return s.ConsumeOnce(id, "")
+}
+
+// ConsumeOnce registra el intento y la lectura en la misma escritura. Un
+// reenvío de transporte no puede obtener el cuerpo ni consumir otra vista,
+// tampoco en paralelo o después de reiniciar. GET antiguo no tiene intento.
+func (s *Store) ConsumeOnce(id, attempt string) (Meta, error) {
 	if !ValidID(id) {
 		return Meta{}, ErrNotFound
 	}
@@ -215,18 +228,34 @@ func (s *Store) Consume(id string) (Meta, error) {
 			return Meta{}, ErrExpired
 		}
 	}
+	var proof string
+	if attempt != "" {
+		digest := sha256.Sum256([]byte(id + ":" + attempt))
+		proof = base64.RawURLEncoding.EncodeToString(digest[:16])
+		if slices.Contains(meta.ReadProofs[:], proof) {
+			return Meta{}, ErrReplay
+		}
+	}
 	if meta.Burned || meta.ViewCount >= meta.MaxViews {
 		return Meta{}, ErrBurned
 	}
-
+	if proof != "" {
+		if meta.ViewCount < 0 || meta.ViewCount >= len(meta.ReadProofs) {
+			return Meta{}, ErrStorage
+		}
+		meta.ReadProofs[meta.ViewCount] = proof
+	}
 	meta.ViewCount++
 	meta.Burned = meta.ViewCount >= meta.MaxViews
 	entregado := meta
+	entregado.ReadProofs = [10]string{}
 
 	guardar := meta
 	if meta.Burned {
 		// La lápida va sin criptograma: lo que queda es la constancia de que
 		// se usó, no el secreto.
+		// Únicamente hace falta reconocer la repetición de la entrega final.
+		guardar.ReadProofs = [10]string{proof}
 		guardar.Ciphertext = ""
 		guardar.IV = ""
 		guardar.BurnedAt = ahora

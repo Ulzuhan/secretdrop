@@ -131,6 +131,9 @@ can be cut off mid-response after the secret has already been spent.
 
 - View budget: 1–10, default 1. Expiry: 1–168 hours, default 24.
 - Opening the viewer, reloading it or navigating back does not request the ciphertext. A missing, truncated or malformed key blocks the reveal action. A different well-formed key can only be detected during decryption.
+- The viewer sends one explicit `POST /api/secrets/{id}/reveal` per activation, without cookies or referrer. Each activation uses a fresh 16-byte random `X-SecretDrop-Reveal` value encoded as unpadded base64url. It is independent of the link key. A recognized replay returns 409 with no message. The original GET is still available to older clients. HEAD and marked browser prefetches do not count.
+- The optional `readProofs` field records truncated hashes of the record ID and random attempts in the same atomic write as the counter, up to ten per active link. Closure keeps only the last proof until the tombstone is removed. Revocation clears the proofs. They never appear in the dashboard or API. Older clients and records require no migration.
+- An offline device keeps the original link until the reader decides to reveal. Delivery times out after 20 seconds. A lost response can cost a read. Never retry a read automatically or restore a spent view.
 - Keep the original link for any further reads. Once you leave the message, the viewer clears the text. Reopen the original link and choose **Reveal secret** for another read, if available.
 - If creation loses its confirmation, use the retry button in the same tab within 15 minutes of starting the attempt. The browser reuses its encryption key and the original encrypted request. Leaving or reloading the page discards that recovery information. Editing the draft starts a separate creation.
 - The last view burns before delivery. A failed response can therefore spend a view; delivery is not an acknowledgement protocol.
