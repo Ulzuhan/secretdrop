@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.15 — 2026-12-18
 
 - Compose passwords, credentials, code and messages with a local recipient
   preview. Switch language or theme without discarding the draft.
