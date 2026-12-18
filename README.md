@@ -19,10 +19,32 @@ Passwords, API keys and one-off credentials do not belong in chat history. Secre
 
 There are no third-party analytics or database services. Encryption protects stored content, not a compromised browser or a server that delivers malicious JavaScript. Treat the **full link** as a secret; do not paste it into logs or support tickets.
 
+## Sending and reading
+
+**New secret** opens on Message. Select Password to generate a random value,
+Credentials to send a username and password together with an optional service,
+or Code to retain indentation and line breaks. Each tab holds a separate draft
+in memory. Only the selected draft is encrypted. **Recipient preview** shows
+that draft locally before you create the link. On narrow screens, use the Send
+and Receive tabs to switch between the editor and the preview.
+
+Choose a view limit and expiry, then create the link. Copy it or explicitly
+choose the device’s share sheet when supported. The full URL includes the key.
+If the browser blocks copying, select the value manually. After creation, the
+preview shows only the sealed screen. Opening the link in another tab does
+not consume a view until you select **Reveal secret**.
+
+A recipient can copy each credential separately, expand a message or wrap
+lines of code. Passwords and credentials hide after 30 seconds by default.
+Messages and code start with the timer off. All four formats hide when the tab
+becomes hidden. Redisplaying the open content costs no extra view. Closing
+the final view removes the current display permanently. The read was already
+spent when the server delivered it.
+
 ## My secrets
 
 Sign in to check remaining views and expiry, filter active and closed links,
-or search by ID or alias. The recipient preview uses this metadata alone.
+or search by ID or alias. The dashboard preview uses this metadata alone.
 It cannot reveal a message or spend a view. Save the full link when you
 create it. Closing the result discards the key and the dashboard cannot
 reconstruct the link.

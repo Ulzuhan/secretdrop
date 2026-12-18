@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { useI18n } from "../lib/i18n";
 import { Retention } from "../components/retention";
+import { deliveryText } from "../delivery/copy";
 import { Composer } from "../components/composer";
 import { ShareResult } from "../components/share-result";
 import { Vault, Detail } from "../components/vault";
@@ -35,6 +36,7 @@ export function Tool({ hosted, onSessionLost }: { hosted: boolean; onSessionLost
     setOrder("sortNew");
   });
   const { clear } = creator;
+  const createdId = creator.result && creator.result !== "inactive" ? creator.result.id : "";
   const creating = stack.some((s) => s.mode === "create");
   useEffect(() => {
     if (!creating) clear();
@@ -216,7 +218,7 @@ export function Tool({ hosted, onSessionLost }: { hosted: boolean; onSessionLost
         const labels: Record<Sheet, string> = {
           detail: t.details,
           preview: t.recipient,
-          create: t.add,
+          create: creator.result ? deliveryText(lang).linkTitle : t.add,
           edit: t.edit,
           revoke: t.revokeTitle,
           discard: t.discardTitle,
@@ -273,6 +275,9 @@ export function Tool({ hosted, onSessionLost }: { hosted: boolean; onSessionLost
               (creator.result ? (
                 <ShareResult
                   secret={creator.result}
+                  current={items?.find((s) => s.id === createdId)}
+                  now={now}
+                  onRevoke={(id) => show("revoke", id)}
                   ui={ui}
                   onDone={dismiss}
                   onReset={() => {

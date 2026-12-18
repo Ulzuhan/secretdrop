@@ -83,11 +83,15 @@ await new Promise((listo) => idp.listen(Number(PUERTO_IDP), "127.0.0.1", listo))
 
 // Fallo único después de confirmar el PUT en el servidor de pruebas.
 let perderConfirmacion = false;
+let lecturaConSesion = false;
 
 // ── Y el HTTPS de delante, para que las cookies puedan ser `Secure` ──
 const proxy = createHttpsServer(
   { cert: readFileSync(CERT), key: readFileSync(LLAVE) },
   (req, res) => {
+    if (req.method === "GET" && /^\/api\/secrets\/[^/]+$/.test(req.url) && req.headers.cookie) {
+      lecturaConSesion = true;
+    }
     const salida = httpRequest(
       { host: "127.0.0.1", port: Number(PUERTO_APP), path: req.url, method: req.method,
         headers: { ...req.headers, "x-forwarded-proto": "https" } },
@@ -296,7 +300,15 @@ try {
   check("  y la clave no llegó al servidor",
     salidasVisor.some((u) => u.includes(clave)), false);
   check("sólo se guarda una marca al cerrar", await visor.evaluate(() => history.state), { secretClosed: true });
-  await visor.locator(".decrypted a.btn").click();
+  await visor.locator('[data-action="finish"]').click();
+  await visor.locator('[data-sheet="last"]').waitFor();
+  await visor.keyboard.press("Escape");
+  check("cancelar el cierre conserva la última lectura", await visor.locator("pre").textContent() === TEXTO_CLARO, true);
+  await visor.locator('[data-action="finish"]').click();
+  await visor.locator('[data-action="confirm"]').click();
+  await visor.locator(".ending a").waitFor();
+  check("cerrar retira el secreto de la pantalla", await visor.locator("pre").count(), 0);
+  await visor.locator(".ending a").click();
   await visor.locator(".landing").waitFor();
   await visor.goBack({ waitUntil: "domcontentloaded" });
   await visor.locator(".ending a").waitFor();
@@ -441,6 +453,61 @@ try {
   await ver.getByText("Link unavailable",{exact:true}).waitFor();
   check("la revocación impide más lecturas",await ver.locator("pre").count(),0);
   await publico.close();
+
+  console.log("\nFormatos cifrados y vista previa local");
+  for (const tipo of ["password", "credentials", "code"]) {
+    const secreto = "demo-" + randomUUID();
+    const texto = tipo === "code" ? `// ${secreto}\n\tconst tag = "<i>prueba</i>";\n` : secreto;
+    const usuario = randomUUID() + "@example.invalid";
+    const servicio = "portal-" + randomUUID();
+    await pagina.locator('[data-action="new"]').click();
+    await pagina.locator(`[data-type="${tipo}"]`).click();
+    if (tipo === "credentials") {
+      await pagina.locator('[data-field="site"]').fill(servicio);
+      await pagina.locator('[data-field="user"]').fill(usuario);
+    }
+    await pagina.locator("#secret").fill(texto);
+    const previos = envios.length;
+    await pagina.locator('[data-action="preview-reveal"]').click();
+    await pagina.locator(`.sd-reading.sd-${tipo}`).waitFor();
+    check(`${tipo} · la vista previa no crea un enlace`, envios.length, previos);
+    await pagina.locator('[data-action="finish"]').click();
+    await pagina.locator('[data-action="save"]').click();
+    const url = await pagina.locator(".copy-row input").inputValue();
+    const claveLocal = new URL(url).hash.slice(1);
+    const privados = [claveLocal, secreto, usuario, servicio];
+    check(`${tipo} · el servidor solo recibe el formato de siempre`,
+      Object.keys(JSON.parse(envios.at(-1)[2])).sort(), ["ciphertext", "iv", "maxViews", "ttlHours"]);
+    check(`${tipo} · ni campos ni clave en las solicitudes`,
+      salidas.some((s) => privados.some((v) => s.includes(v))), false);
+    await pagina.locator('[data-action="done"]').click();
+    // También se puede abrir un enlace desde una cuenta con sesión activa.
+    const invitado = tipo === "credentials" ? contexto : await nuevoContexto();
+    const vista = await invitado.newPage();
+    let consumos = 0;
+    vista.on("request", (r) => { if (r.url().includes("/api/secrets/")) consumos++; });
+    await vista.goto(url);
+    await vista.locator(".sealed button").waitFor();
+    check(`${tipo} · abrir no consume`, consumos, 0);
+    await vista.locator(".sealed button").click();
+    const lectura = vista.locator(`.decrypted .sd-reading.sd-${tipo}`);
+    await lectura.waitFor();
+    if (tipo === "credentials") {
+      const campos = await lectura.locator(".sd-pair b").allTextContents();
+      check("servicio, usuario y contraseña por separado", JSON.stringify(campos) === JSON.stringify([servicio, usuario, secreto]), true);
+    } else {
+      const valor = lectura.locator(tipo === "code" ? ".sd-snippet" : ".sd-pass-value");
+      check(`${tipo} · se conserva el contenido literal`, await valor.textContent() === texto, true);
+    }
+    await lectura.locator('[data-action="hide"]').click();
+    const oculto = await lectura.textContent();
+    check(`${tipo} · ocultar retira los valores del visor`, privados.some((v) => oculto.includes(v)), false);
+    await lectura.locator('[data-action="unhide"]').click();
+    check(`${tipo} · volver a mostrar no consume`, consumos, 1);
+    if (invitado === contexto) await vista.close();
+    else await invitado.close();
+  }
+  check("la petición de lectura omite las cookies incluso con sesión", lecturaConSesion, false);
 
   console.log("\nSalir");
   await pagina.goto(`${BASE}/`, { waitUntil: "networkidle" });

@@ -1,21 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Retention } from "../components/retention";
-import { useCopy } from "../hooks/use-copy";
+import { Reading, type ReadInfo } from "../delivery/reading";
+import { decodeContent, type Content } from "../delivery/content";
 import { useI18n } from "../lib/i18n";
-import { fetchSecret, type SecretPayload } from "../lib/api";
+import { fetchSecret } from "../lib/api";
 import { decryptSecret, validKey } from "../lib/crypto";
 import { routeParams } from "../lib/navigation";
 import { LockArt } from "../ui/lock-art";
 import { Icon, type IconName } from "../ui/icons";
 
-type ReadInfo = Pick<SecretPayload, "viewCount" | "maxViews" | "expiresAt" | "burned">;
-
 type State =
   | { kind: "sealed" }
   | { kind: "closed" }
   | { kind: "loading" }
-  | { kind: "decrypted"; data: ReadInfo; plaintext: string }
+  | { kind: "decrypted"; data: ReadInfo; content: Content }
   | { kind: "burned" }
   | { kind: "expired" }
   | { kind: "missing" }
@@ -87,7 +86,11 @@ export function Viewer({ hosted }: { hosted: boolean }) {
       try {
         const plaintext = await decryptSecret(ciphertext, iv, key);
         if (!request.signal.aborted) {
-          setState({ kind: "decrypted", data: { expiresAt, maxViews, viewCount, burned }, plaintext });
+          setState({
+            kind: "decrypted",
+            data: { expiresAt, maxViews, viewCount, burned },
+            content: decodeContent(plaintext),
+          });
         }
       } catch {
         if (!request.signal.aborted) setState({ kind: "corrupt" });
@@ -100,8 +103,16 @@ export function Viewer({ hosted }: { hosted: boolean }) {
   }
 
   return (
-    <main className="container viewer">
-      {state.kind === "sealed" ? <Sealed onReveal={() => void reveal()} /> : <Screen state={state} />}
+    <main className="container viewer sd-scope">
+      {state.kind === "sealed" ? (
+        <Sealed onReveal={() => void reveal()} />
+      ) : state.kind === "decrypted" ? (
+        <section className="panel decrypted">
+          <Reading info={state.data} content={state.content} finish={() => setState({ kind: "closed" })} />
+        </section>
+      ) : (
+        <Screen state={state} />
+      )}
       <Retention hosted={hosted} viewer />
     </main>
   );
@@ -112,65 +123,49 @@ function Sealed({ onReveal }: { onReveal: () => void }) {
   return (
     <section className="panel sealed">
       <LockArt />
-      <span className="security"><Icon name="shield" size={16} />{t("unread")}</span>
+      <span className="security">
+        <Icon name="shield" size={16} />
+        {t("unread")}
+      </span>
       <h1>{t("sealed")}</h1>
       <p id="read-warning">{t("sealedDesc")}</p>
       <button type="button" className="btn primary" aria-describedby="read-warning" onClick={onReveal}>
-        <Icon name="unlock" />{t("reveal")}
+        <Icon name="unlock" />
+        {t("reveal")}
       </button>
     </section>
   );
 }
 
 const symbols = {
-  closed: "lock", loading: "refresh", burned: "lock", expired: "lock", missing: "lock",
-  nokey: "key", corrupt: "alert", error: "alert",
+  closed: "lock",
+  loading: "refresh",
+  burned: "lock",
+  expired: "lock",
+  missing: "lock",
+  nokey: "key",
+  corrupt: "alert",
+  error: "alert",
 } as const satisfies Record<Exclude<State["kind"], "decrypted" | "sealed">, IconName>;
 
-function Screen({ state }: { state: Exclude<State, { kind: "sealed" }> }) {
+function Screen({ state }: { state: Exclude<State, { kind: "sealed" | "decrypted" }> }) {
   const { t } = useI18n();
-  if (state.kind === "decrypted") return <Decrypted data={state.data} plaintext={state.plaintext} />;
   const kind = state.kind;
   return (
     <section className="panel ending" role="status">
-      <span className="glyph"><Icon name={symbols[kind]} size={28} className={kind === "loading" ? "spin" : ""} /></span>
+      <span className="glyph">
+        <Icon name={symbols[kind]} size={28} className={kind === "loading" ? "spin" : ""} />
+      </span>
       <h1>{t(kind)}</h1>
-      {kind !== "loading" && <>
-        <p>{t(`${kind}Desc`)}</p>
-        <a href="/" className="btn"><Icon name="home" />{t("home")}</a>
-      </>}
-    </section>
-  );
-}
-
-function Decrypted({ data, plaintext }: { data: ReadInfo; plaintext: string }) {
-  const { t, date } = useI18n();
-  const { state, copy } = useCopy();
-  const [hidden, setHidden] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus(); }, []);
-  return (
-    <section className="panel decrypted">
-      <LockArt open />
-      <h1 ref={heading} tabIndex={-1}>{t("decrypted")}</h1>
-      <div className="facts">
-        <span><Icon name="eye" />{t("reads")} <b>{data.viewCount} / {data.maxViews}</b></span>
-        {!data.burned && <span><Icon name="clock" />{t("expires")} <b>{date(data.expiresAt)}</b></span>}
-      </div>
-      <div className="message">
-        <pre dir="auto" translate="no" tabIndex={0}>{hidden ? "••••••••••••" : plaintext}</pre>
-        <button type="button" className="quiet" onClick={() => setHidden(h => !h)}>
-          <Icon name={hidden ? "eye" : "eyeOff"} size={16} />{t(hidden ? "show" : "hide")}
-        </button>
-      </div>
-      <p className="summary"><Icon name={data.burned ? "flame" : "alert"} />{t(data.burned ? "last" : "again")}</p>
-      {state === "failed" && <p className="danger" role="alert">{t("select")}</p>}
-      <div className="actions">
-        <button type="button" aria-live="polite" className="btn primary" onClick={() => void copy(plaintext)}>
-          <Icon name={state === "copied" ? "check" : "copy"} />{t(state === "copied" ? "copied" : "copy")}
-        </button>
-        <a href="/" className="btn">{t("home")}</a>
-      </div>
+      {kind !== "loading" && (
+        <>
+          <p>{t(`${kind}Desc`)}</p>
+          <a href="/" className="btn">
+            <Icon name="home" />
+            {t("home")}
+          </a>
+        </>
+      )}
     </section>
   );
 }

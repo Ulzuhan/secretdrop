@@ -1,0 +1,117 @@
+@media (min-width:901px) and (max-width:1090px) {
+ .dashboard .dialog.createDialog { --sd-pad:19px;width:calc(100vw - 32px) }
+ .sd-compose,.sd-result { padding-inline:16px;gap:14px;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr) }
+ .sd-kinds { gap:4px;padding-inline:13px }
+ .sd-kinds button { gap:4px;font-size:12.5px }
+ .sd-sender fieldset { gap:12px }
+ .sd-sender .seg { padding:3px;gap:1px }
+ .sd-sender .seg-opt { font-size:12px }
+ .sd-sender .settings fieldset span { font-size:13px }
+ .sd-reading-title :is(h1,h3) { font-size:22px }
+}
+@media (max-height:850px) and (min-width:901px) {
+ .dashboard .dialog.createDialog { --sd-pad:20px }
+ .dashboard .createDialog .dialogHead { padding-block:10px }
+ .sd-kinds,.sd-view-bar { min-height:53px }
+ .sd-compose,.sd-result { padding-bottom:15px;row-gap:10px }
+ .dashboard .compose { gap:13px }
+ .sd-sender fieldset { padding-top:14px }
+ .sd-sender .settings { gap:16px }
+ .sd-reading .sd-scroll { max-height:30dvh }
+ .sd-editor:not(.sd-large) textarea,.sd-ink { height:122px }
+ .sd-result .result-content { gap:14px }
+}
+@media (max-width:900px) {
+ .dashboard .dialog.createDialog { width:min(640px,100vw - 28px);--sd-pad:22px }
+ .sd-compose,.sd-result { grid-template-columns:minmax(0,1fr);gap:14px;padding:0 18px 18px }
+ .sd-sides { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;background:var(--field);border:1px solid var(--line);border-radius:12px }
+ .sd-sides button { display:flex;align-items:center;gap:8px;justify-content:center;min-height:40px;color:var(--dim);font-size:14px;font-weight:560;border-radius:8px }
+ .sd-sides button[aria-pressed=true] { background:var(--selected);color:var(--accent) }
+ .sd-compose[data-side=sender] .sd-preview,.sd-compose[data-side=reader] .sd-sender { display:none }
+ .sd-compose .sd-back { display:flex;align-self:center;min-height:38px;margin:10px 0 -8px }
+ .sd-compose .sd-preview { min-height:420px }
+ .sd-result .sd-preview { background:transparent;border:0;padding:0 var(--sd-pad) 4px }
+ .sd-result .sd-preview :is(.sd-view-bar,.sd-seal>:not(.btn,.sd-fine)) { display:none }
+ .sd-result .sd-seal { padding:0 }
+ .sd-result .sd-seal .btn { min-height:44px }
+ .sd-result .sd-seal .sd-fine { margin-top:10px;max-width:100% }
+}
+@media (max-width:600px) {
+ .dashboard .dialog.createDialog { width:100%;max-height:calc(100dvh - 8px);margin:auto auto 0;border-radius:19px 19px 0 0;--sd-pad:17px }
+ .dashboard .createDialog .dialogHead { padding:10px 14px 11px 19px;gap:8px }
+ .dashboard .createDialog .dialogHead h2 { font-size:22px }
+ .dashboard .createDialog .closeLayer { height:40px;width:40px }
+ .sd-compose,.sd-result { padding:0 13px 16px;gap:12px }
+ .sd-kinds { gap:2px;padding-inline:10px;min-height:65px }
+ .sd-kinds button { flex-direction:column;gap:6px;font-size:12px;padding:8px 2px 9px;letter-spacing:-.015em }
+ .sd-identifiers { grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:12px }
+ .sd-field { gap:5px }
+ .dashboard .compose { gap:14px }
+ .dashboard .sd-input input,.dashboard .sd-pass input,.sd-editor textarea,.sd-ink .sd-snippet,.sd-manual { font-size:16px }
+ .sd-input { padding-inline:11px;min-height:44px;gap:7px }
+ .sd-input.sd-pass { min-height:46px }
+ .sd-input input::placeholder { font-size:13.5px }
+ .sd-pass .sd-mini { width:40px;height:40px }
+ .dashboard .sd-sender .alias-field input { height:43px;font-size:16px }
+ .dashboard .sd-sender .alias-field .aliasHelp { font-size:12px;line-height:1.42 }
+ .sd-sender .settings { gap:14px }
+ .sd-sender .sd-compact { display:flex;align-items:center;gap:12px;background:var(--field);border:1px solid var(--line);border-radius:10px;padding:11px 13px;width:100%;font-weight:560;min-height:45px;font-size:13px;color:var(--text) }
+ .sd-compact span+span { padding-left:12px;border-left:1px solid var(--stroke) }
+ .sd-compact span svg { color:var(--accent) }
+ .sd-compact>svg { margin-left:auto }
+ .sd-compact[aria-expanded=true]>svg { transform:rotate(180deg) }
+ .sd-compact[aria-expanded=false]+fieldset { display:none }
+ .sd-sender fieldset { grid-template-columns:minmax(0,1fr);padding:0;margin:0;border:none;gap:13px }
+ .sd-sender .seg-opt { min-height:38px }
+ .dashboard .sd-sender .btn.sd-create { min-height:47px }
+ .sd-result .result-content { gap:14px }
+ .sd-result .copy-row input { font-size:16px }
+ .sd-result .result-actions { gap:5px 2px }
+ .sd-result .result-actions button { flex:1 1 auto;padding:5px;font-size:12.5px }
+ .sd-result .result-actions button.btn { width:100%;min-height:42px }
+ .sd-result .sd-preview { padding-inline:5px }
+ .sd-receipt { padding:13px 14px }
+ .sd-receipt div,.sd-receipt span { font-size:12.5px;gap:5px }
+ .sd-status h2 { font-size:21px }
+ .sd-seal h3 { font-size:25px }
+ .sd-view-bar { min-height:52px;font-size:13px }
+ .sd-lock { height:130px;margin-bottom:15px }
+ .sd-lock .lock-art { min-width:450px }
+ .sd-terms { gap:10px;margin-block:19px }
+ .sd-terms span+span { padding-left:10px }
+ .sd-reading-title { gap:9px;margin-top:6px;margin-bottom:17px }
+ .sd-symbol { width:35px;height:35px }
+ .sd-count { font-size:12px;padding:7px;gap:4px }
+ .sd-pass-value { padding:21px 13px;font-size:18px }
+ .sd-sheet { width:min(480px,100vw - 20px);max-height:calc(100dvh - 20px);border-radius:16px }
+ .sd-sheet-body { padding:17px 19px 21px;gap:14px }
+ .sd-sheet-head h2 { font-size:21px }
+ .sd-sheet .sd-mini { width:40px;height:40px }
+ .sd-share-sheet,.sd-edit-sheet,.sd-reader-sheet { margin:auto auto 0;width:100%;max-height:calc(100dvh - 10px);padding-bottom:env(safe-area-inset-bottom);border-radius:19px 19px 0 0 }
+ .sd-reading .sd-mini { width:39px;height:39px }
+ .sd-values { padding:0 10px 0 13px }
+ .sd-pair { gap:1px }
+ .sd-pair b { font-size:13.5px }
+ .sd-scroll pre { padding-inline:14px }
+ .sd-read-tools button,.sd-timer { font-size:12.5px }
+ .sd-note,.sd-scope .sd-note { font-size:12.5px;gap:7px }
+ .sd-scope .sd-reading .sd-actions button,.viewer .decrypted .sd-actions .btn { font-size:13.5px;padding:9px 10px }
+ .sd-reading .sd-actions { margin-top:15px }
+}
+@media (max-width:365px) {
+ .dashboard .createDialog .dialogHead h2 { font-size:18px }
+ .dashboard .createDialog .dialogHead { gap:3px;padding-inline:14px 9px }
+ .dashboard .createDialog .dialogHead .iconbtn { min-width:34px;width:34px }
+ .dashboard .dialog.createDialog,.viewer .decrypted { --sd-pad:14px }
+ .sd-compose,.sd-result { padding-inline:9px }
+ .sd-kinds { padding-inline:6px }
+ .sd-kinds button { font-size:11px;letter-spacing:-.025em }
+ .sd-sender fieldset .seg-opt { font-size:12px }
+ .sd-reader-sheet .sd-sheet-body { padding-inline:14px }
+ .sd-reading-title :is(h1,h3),.viewer .sd-reading-title h1 { font-size:20px }
+ .sd-count svg { display:none }
+ .sd-actions { gap:7px }
+ .sd-scope .sd-actions .btn { font-size:13px;padding-inline:9px }
+ .sd-sender .sd-compact { padding:9px;gap:9px;font-size:12px }
+ .sd-read-tools button,.sd-timer { font-size:12px;gap:5px }
+}

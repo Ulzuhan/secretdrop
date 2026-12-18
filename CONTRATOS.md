@@ -94,6 +94,32 @@ Si no coincide o la sesión caduca, el servidor devuelve 401. La interfaz
 descarta los datos del panel. En las rutas anteriores de creación se valida
 la marca si se recibe, por compatibilidad con los clientes existentes.
 
+## Formatos dentro del mensaje cifrado
+
+El cliente prepara una sola cadena UTF-8 antes de aplicar AES-256-GCM.
+`src/delivery/content.ts` describe los formatos. El `PUT` conserva los
+campos `ciphertext`, `iv`, `ttlHours` y `maxViews`. La API de cuenta,
+los ficheros, la clave del fragmento y el consumo conservan su contrato.
+
+- Los mensajes ordinarios se cifran como hasta ahora. Las contraseñas,
+  credenciales y fragmentos de código llevan el carácter U+001E, seguido de
+  `SecretDrop/1/`, el tipo (`password`, `credentials` o `code`) y un salto LF.
+- El contenido de `credentials` tiene tres líneas en orden de servicio,
+  usuario y contraseña. La primera puede estar vacía. No se recortan espacios.
+- Si un mensaje nuevo comienza por el prefijo reservado, se antepone una
+  cabecera `message` para conservar el literal. Un lector anterior puede
+  mostrar la cabecera de los formatos nuevos junto con el texto. El lector
+  actual muestra íntegros los registros desconocidos o mal formados.
+- El límite anterior de 256 KiB de criptograma en base64 equivale a 196 592
+  bytes antes del cifrado, incluida la cabecera si procede. La etiqueta de
+  autenticación ocupa otros 16 bytes.
+
+Antes de crear el enlace, la vista previa usa el borrador de la pestaña.
+Después de crearlo, el panel conserva solo el resumen y el enlace completo
+mientras siga abierto el resultado. Mostrar de nuevo una lectura oculta
+reutiliza el estado local. La confirmación al cerrar la última lectura no
+retrasa el consumo ni la eliminación del criptograma.
+
 ## Lo que hay que reproducir a propósito
 
 La cuota cuenta lápidas y mezcla dos medidas. `saveNewMeta()` recorre todos los
