@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.19 — 2026-12-23
+
+- Update the shared application header to 0.2.2, including support for theme-specific links in the app switcher.
+
 ## 0.9.18 — 2026-12-21
 
 - Add Games to the app switcher in all four languages.
