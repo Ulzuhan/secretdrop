@@ -1,6 +1,6 @@
 {
   "name": "secretdrop",
-  "version": "0.9.18",
+  "version": "0.9.19",
   "description": "Share browser-encrypted secrets with time and read limits. The server stores ciphertext and metadata. The key stays in the link.",
   "license": "MIT",
   "author": "Ulzuhan",
