@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.20 — 2026-12-27
+
+- Keep the application menu usable on small screens and with a keyboard. Preserve language and appearance between products without rewriting secret links.
+
 ## 0.9.19 — 2026-12-23
 
 - Update the shared application header to 0.2.2, including support for theme-specific links in the app switcher.
