@@ -10,6 +10,8 @@
   font-size:15px; background:color-mix(in srgb, currentColor 7%, transparent)
 }
 .offline-notice svg { flex:none; margin-top:2px }
+/* Texto y fondo cambian juntos al alternar tema durante una entrega. */
+.viewer .btn { transition-property: border-color }
 .ending .btn { margin-top: 6px }
 .sealed { padding: 6px 28px 36px; text-align: center; overflow: hidden }
 .sealed .security { justify-content: center; gap: 7px; color: var(--mint); font-size: 14px; font-weight: 600 }
@@ -32,3 +34,18 @@
   .viewer .sd-reading-title h1 { font-size:23px }
   .sealed .lock-art { height:106px }
 }
+
+/* El texto es una petición de ejemplo, siempre sin el enlace original. */
+.ending .request-link {
+  display: grid;
+  gap: 12px;
+  width: min(100%, 390px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  background: var(--input);
+}
+.request-link p { user-select: text; text-align: start; overflow-wrap: anywhere; font-size: 15px }
+.request-link .btn { width: 100%; min-height: 46px; margin-top: 0; white-space: normal; height: auto }
+.ending:has(.request-link) { padding-block: 32px; gap: 14px }
+.ending:has(.request-link) > a.btn { border-color: transparent; background: none; margin: 0 }

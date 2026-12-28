@@ -147,12 +147,19 @@ El GET de clientes anteriores sigue disponible. HEAD devuelve 405 sin leer.
   huellas del ID y del intento, con SHA-256 truncado a 16 bytes. Al agotarse
   el enlace solo queda la última. Una revocación elimina todas.
 - El éxito lleva `X-SecretDrop-Read: counted`. Un reenvío reconocido recibe
-  409 con esa misma señal, sin criptograma ni otro descuento. Los intentos
+  409 con esa misma señal, sin criptograma ni otro descuento. El POST que
+  agota el enlace y su repetición reconocida llevan además
+  `X-SecretDrop-Last: 1`. La marca vence con la lápida. Los intentos
   independientes conservan el límite normal. El 429 del limitador anterior
   al consumo lleva `X-SecretDrop-Read: not-counted`.
 - La pérdida de la respuesta no permite recuperar una lectura. Ante un
   corte sin confirmación el visor indica la incertidumbre y no lanza otro
-  intento. El plazo de 20 segundos incluye la descarga del cuerpo.
+  intento. El plazo de 20 segundos incluye la descarga del cuerpo y se
+  comprueba de nuevo al volver del segundo plano. Solo se reconoce la
+  confirmación de un 200 o un 409. El visor retira el fragmento antes del
+  envío. Recargar o retroceder conserva únicamente el estado de cierre y,
+  en una interrupción, un aviso sin identificadores, clave, recuentos ni
+  contenido. La solicitud de otro enlace se copia a petición del usuario.
 - La dirección privada no aparece en las etiquetas sociales, en el mapa del
   sitio ni en los enlaces alternativos de idioma. El visor y el panel tienen
   `noindex` y `no-store`. Solo la portada anuncia URL canónica y alternativas.
@@ -181,8 +188,8 @@ Un registro vivo admite lecturas únicamente con `now < expiresAt` en
 milisegundos. La caducidad de acceso es independiente de la retirada del
 fichero. El arranque, el barrido cada minuto, la limpieza autenticada y
 el reintento de cuota aplican el mismo criterio y se serializan entre sí.
-El proceso espera al trabajador durante la parada. La limpieza no incluye
-las revocaciones ni recorre enlaces simbólicos. Un fallo de borrado se
+El proceso espera al trabajador durante la parada. El barrido de mensajes
+no modifica las revocaciones de sesión ni recorre enlaces simbólicos. Un fallo de borrado se
 reintenta sin entregar el mensaje. El registro agregado de errores omite
 identificadores, rutas y contenido.
 
@@ -201,6 +208,14 @@ back-channel; no hay comprobación de permisos por petición. Desde el 06-09 el
 aviso exige `exp`, un aviso con sólo `sid` se rechaza porque aquí la cookie no
 lleva `sid`, y el `jti` se apunta **después** de que la revocación esté escrita,
 para que un reintento pueda terminar lo que un fallo de disco dejó a medias.
+
+Al arrancar y cada minuto se revisan por separado las marcas de sesión.
+Se conservan las más recientes por persona y solo se reescribe la lista
+cuando hace falta. Se acepta la ausencia inicial del fichero en una
+instalación sin cierres. Si desaparece después de haberlo detectado en ese
+proceso o resulta ilegible o ambiguo, una sesión con firma y plazo válidos
+obtiene 503. Se conservan sus alias locales y el fichero original. Una
+sesión revocada obtiene 401. La lectura pública de enlaces es independiente.
 
 ## Estado del port
 

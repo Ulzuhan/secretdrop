@@ -102,6 +102,12 @@ func main() {
 	}
 
 	verificador := auth.NewVerifier(secreto, ttl, dir)
+	revisarRevocaciones := func() {
+		if err := verificador.PruneRevocations(); err != nil {
+			log.Print("revisión de revocaciones incompleta, se reintentará")
+		}
+	}
+	revisarRevocaciones()
 	// Sin configuración de identidad la aplicación arranca igual: leer un
 	// secreto por su enlace nunca ha pedido cuenta. Lo que no habrá es entrada.
 	oidc := auth.OidcFromEnv()
@@ -145,6 +151,7 @@ func main() {
 	go func() {
 		defer close(limpiezaTerminada)
 		almacen.RunCleanup(ctx, func(stats store.CleanupStats) {
+			revisarRevocaciones()
 			if stats.Failed > 0 {
 				log.Printf("limpieza incompleta: %d errores, se reintentará", stats.Failed)
 			}

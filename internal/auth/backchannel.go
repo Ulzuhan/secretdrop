@@ -11,8 +11,6 @@ import (
 	"errors"
 	"math/big"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -339,58 +337,4 @@ func (b *Backchannel) Aplicado(jti string) {
 	b.mu.Lock()
 	b.jtis[jti] = b.now().Add(replayTTL)
 	b.mu.Unlock()
-}
-
-// Revocar marca que todo lo emitido para esa persona hasta ahora deja de valer.
-// Devuelve error si no se puede escribir: perderla en silencio sería dejar
-// dentro a quien se acaba de echar.
-func (v *Verifier) Revocar(sub string) error {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	mapa := map[string]int64{}
-	if crudo, err := os.ReadFile(v.archivo()); err == nil {
-		_ = json.Unmarshal(crudo, &mapa)
-	}
-	limite := v.now().Add(-RevocationTTL).UnixMilli()
-	for k, cuando := range mapa {
-		if cuando < limite {
-			delete(mapa, k)
-		}
-	}
-	mapa[sub] = v.now().UnixMilli()
-
-	if err := os.MkdirAll(filepath.Dir(v.archivo()), 0o700); err != nil {
-		return err
-	}
-	datos, err := json.Marshal(mapa)
-	if err != nil {
-		return err
-	}
-	// Atómica: un fichero a medias por un corte dejaría la lista ilegible.
-	tmp, err := os.CreateTemp(filepath.Dir(v.archivo()), ".revocaciones-*.json")
-	if err != nil {
-		return err
-	}
-	nombre := tmp.Name()
-	defer os.Remove(nombre)
-	if err := tmp.Chmod(0o600); err != nil {
-		tmp.Close()
-		return err
-	}
-	if _, err := tmp.Write(datos); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(nombre, v.archivo()); err != nil {
-		return err
-	}
-	v.cargadas = false // que la próxima lectura vea lo recién escrito
-	return nil
 }

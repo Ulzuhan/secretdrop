@@ -18,6 +18,12 @@ it("corrige el desfase del dispositivo y conserva los milisegundos del reloj sin
     vi.setSystemTime(NOW + 500);
     syncServerClock(serverDate);
     expect(serverNow()).toBe(NOW + 500);
+    syncServerClock(NOW + 213);
+    expect(serverNow()).toBe(NOW + 213);
+    vi.advanceTimersByTime(250);
+    expect(serverNow()).toBe(NOW + 463);
+    syncServerClock(NOW + 810);
+    expect(serverNow()).toBe(NOW + 810);
   } finally {
     syncServerClock(new Date(NOW).toUTCString(), NOW);
     vi.useRealTimers();

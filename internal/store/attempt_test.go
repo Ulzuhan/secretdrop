@@ -1,11 +1,13 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestDuplicateTransport(t *testing.T) {
@@ -48,7 +50,7 @@ func TestDuplicateTransport(t *testing.T) {
 	if got, err := restarted.ConsumeOnce(m.ID, "final"); err != nil || !got.Burned || got.ViewCount != 3 {
 		t.Fatal("expected final read")
 	}
-	if got, err := restarted.ConsumeOnce(m.ID, "final"); err != ErrReplay || got != (Meta{}) {
+	if got, err := restarted.ConsumeOnce(m.ID, "final"); err != ErrFinalReplay || !errors.Is(err, ErrReplay) || got != (Meta{}) {
 		t.Fatal("replay of final delivery")
 	}
 	if _, err := restarted.ConsumeOnce(m.ID, "later"); err != ErrBurned {
@@ -77,4 +79,23 @@ func TestRevokeClearsReadProofs(t *testing.T) {
 	if _, err := s.ConsumeOnce(m.ID, "first"); err != ErrBurned {
 		t.Fatal("revocation must prevail over replay")
 	}
+}
+
+func TestFinalReceiptExpiresAtRetentionBoundary(t *testing.T) {
+	s := nuevoAlmacen(t)
+	now := time.Now().Truncate(time.Millisecond)
+	s.now = func() time.Time { return now }
+	m := sembrar(t, s, Meta{Owner: "holder", MaxViews: 1})
+	if _, err := s.ConsumeOnce(m.ID, "same"); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(TombstoneTTL - time.Millisecond)
+	if _, err := s.ConsumeOnce(m.ID, "same"); err != ErrFinalReplay {
+		t.Fatal("expected a final receipt")
+	}
+	now = now.Add(time.Millisecond)
+	if got, err := s.ConsumeOnce(m.ID, "same"); err != ErrNotFound || got != (Meta{}) {
+		t.Fatal("expired receipt was still available")
+	}
+	checkRecord(t, s, m, false)
 }
