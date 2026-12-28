@@ -9,9 +9,11 @@ const DAY = 24 * HOUR;
 // La fecha HTTP tiene precisión de segundos. Corregir desfases del reloj del
 // dispositivo sin introducir saltos de un segundo en relojes sincronizados.
 let clockOffset = 0;
-export function syncServerClock(date: string | null, now = Date.now()) {
-  const offset = Date.parse(date ?? "") - now;
-  if (Number.isFinite(offset)) clockOffset = Math.abs(offset) > 2_000 ? offset : 0;
+export function syncServerClock(date: string | number | null, now = Date.now()) {
+  // El panel ya incluye el instante exacto del servidor en milisegundos.
+  const exact = typeof date === "number";
+  const offset = (exact ? date : Date.parse(date ?? "")) - now;
+  if (Number.isFinite(offset)) clockOffset = exact || Math.abs(offset) > 2_000 ? offset : 0;
 }
 
 export function serverNow() {

@@ -49,7 +49,12 @@ func (s *Server) borrarCookie(w http.ResponseWriter, nombre string) {
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	next := auth.SafeNext(r.URL.Query().Get("next"))
-	if s.cuenta(r) != nil {
+	cuenta, err := s.cuenta(r)
+	if err != nil {
+		s.paginaError(w, r, http.StatusServiceUnavailable)
+		return
+	}
+	if cuenta != nil {
 		http.Redirect(w, r, next, http.StatusFound)
 		return
 	}
@@ -125,7 +130,13 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token := s.verifier.Issue(*identidad)
-	if token == "" {
+	account, err := s.verifier.CheckAccount(token)
+	if err != nil {
+		s.borrarCookie(w, cookieOidc)
+		s.paginaError(w, r, http.StatusServiceUnavailable)
+		return
+	}
+	if account == nil {
 		fallo()
 		return
 	}

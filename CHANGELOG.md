@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- Tell recipients when a broken connection consumed the final view. Reloading or going back keeps the notice without fetching the secret again. The recipient can copy a short request for a replacement link.
+- Expire the final read receipt with the closed link and use the server's timestamp in the dashboard.
+- Preserve existing session revocations on storage errors. Authenticated operations wait for a readable registry while public links remain available. Clean up expired session revocations at startup and every minute.
+
 ## 0.9.20 — 2026-12-27
 
 - Keep the application menu usable on small screens and with a keyboard. Preserve language and appearance between products without rewriting secret links.

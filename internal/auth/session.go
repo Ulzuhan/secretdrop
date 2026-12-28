@@ -1,5 +1,4 @@
-// Package auth verifica la sesión y la lista de revocación. No emite cookies
-// todavía: el inicio de sesión por OIDC llega en la siguiente entrega.
+// Package auth gestiona la sesión y las revocaciones de SecretDrop.
 package auth
 
 import (
@@ -35,13 +34,15 @@ type claims struct {
 }
 
 type Verifier struct {
-	secret    []byte
-	ttl       time.Duration
-	storeDir  string
-	mu        sync.Mutex
-	revocadas map[string]int64
-	cargadas  bool
-	now       func() time.Time
+	secret        []byte
+	ttl           time.Duration
+	storeDir      string
+	mu            sync.Mutex
+	revocadas     map[string]int64
+	cargadas      bool
+	archivoPrevio os.FileInfo
+	existiaLista  bool
+	now           func() time.Time
 }
 
 func NewVerifier(secret string, ttl time.Duration, storeDir string) *Verifier {
@@ -63,42 +64,48 @@ func (v *Verifier) PanelID(cookie string) string {
 	return v.firmar("secretdrop.panel.v1\x00" + cookie)
 }
 
-// Account lee la cookie. Devuelve nil si no es de fiar, sin decir por qué: al
-// cliente le da igual y al atacante también.
+// Account sólo devuelve una cuenta si se pudo validar la sesión completa.
+func (v *Verifier) Account(token string) *Account {
+	account, _ := v.CheckAccount(token)
+	return account
+}
+
+// CheckAccount separa una sesión no válida (nil, nil) de un fallo temporal
+// del registro (nil, error). En ninguno de los dos casos autoriza el acceso.
 //
 // La firma se comprueba sobre los BYTES RECIBIDOS, no sobre el JSON vuelto a
 // serializar. Decodificar, reserializar y luego verificar aceptaría cualquier
 // reordenación o espaciado que produjera el mismo objeto.
-func (v *Verifier) Account(token string) *Account {
+func (v *Verifier) CheckAccount(token string) (*Account, error) {
 	if len(v.secret) == 0 || token == "" {
-		return nil
+		return nil, nil
 	}
 	dot := strings.LastIndex(token, ".")
 	if dot <= 0 {
-		return nil
+		return nil, nil
 	}
 	payload, provided := token[:dot], token[dot+1:]
 
 	// Tiempo constante: una comparación normal filtra la firma byte a byte por
 	// lo que tarda en contestar.
 	if !hmac.Equal([]byte(provided), []byte(v.firmar(payload))) {
-		return nil
+		return nil, nil
 	}
 
 	crudo, err := base64.RawURLEncoding.DecodeString(payload)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	var c claims
 	if json.Unmarshal(crudo, &c) != nil {
-		return nil
+		return nil, nil
 	}
 	ahora := v.now().UnixMilli()
 	if c.Exp == nil || int64(*c.Exp) <= ahora {
-		return nil
+		return nil, nil
 	}
 	if c.Sub == "" || c.Email == "" {
-		return nil
+		return nil, nil
 	}
 	// Las cookies emitidas antes de que existiera `iat` se fechan por su
 	// caducidad: se emitieron una vida de sesión antes. En el peor caso revoca
@@ -107,44 +114,24 @@ func (v *Verifier) Account(token string) *Account {
 	if c.Iat != nil {
 		emitida = int64(*c.Iat)
 	}
-	if v.revocadaDespuesDe(c.Sub, emitida) {
-		return nil
+	if revoked, err := v.revocadaDespuesDe(c.Sub, emitida); err != nil || revoked {
+		return nil, err
 	}
-	return &Account{Sub: c.Sub, Email: c.Email, Name: c.Name}
+	return &Account{Sub: c.Sub, Email: c.Email, Name: c.Name}, nil
 }
 
 func (v *Verifier) archivo() string { return filepath.Join(v.storeDir, "revocaciones.json") }
 
-// revocadaDespuesDe: una marca invalida todo lo emitido HASTA ese momento.
-//
-// No poder leer la lista no tumba la aplicación, pero tampoco se trata un
-// fichero ilegible como «no hay nada»: se distingue de la primera instalación
-// para no reactivar permisos por un error de lectura.
-func (v *Verifier) revocadaDespuesDe(sub string, emitida int64) bool {
+// Si falla la lectura sólo cerramos el acceso autenticado. Nunca se consulta
+// el registro de sesiones para abrir un enlace público.
+func (v *Verifier) revocadaDespuesDe(sub string, emitida int64) (bool, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if !v.cargadas {
-		v.revocadas = map[string]int64{}
-		crudo, err := os.ReadFile(v.archivo())
-		switch {
-		case err == nil:
-			var leidas map[string]int64
-			if json.Unmarshal(crudo, &leidas) == nil {
-				limite := v.now().Add(-RevocationTTL).UnixMilli()
-				for k, cuando := range leidas {
-					if cuando >= limite {
-						v.revocadas[k] = cuando
-					}
-				}
-				v.cargadas = true
-			}
-			// Ilegible: no se marca como cargada, se reintenta a la siguiente.
-		case os.IsNotExist(err):
-			v.cargadas = true // primera instalación: no hay nada que leer
-		}
+	if err := v.cargarRevocaciones(); err != nil {
+		return false, err
 	}
 	cuando, hay := v.revocadas[sub]
-	return hay && emitida <= cuando
+	return hay && cuando > v.now().Add(-RevocationTTL).UnixMilli() && emitida <= cuando, nil
 }
 
 // Olvidar vuelve a leer la lista del disco. La usa el aviso de cierre tras

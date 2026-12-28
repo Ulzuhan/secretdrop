@@ -26,8 +26,8 @@ creados siguen siendo compatibles con el formato anterior.
 ## Lectura y vistas previas
 
 Permite `POST /api/secrets/<id>/reveal` y conserva las cabeceras de entrada
-`X-SecretDrop-Reveal`, `Origin` y `Sec-Fetch-Site` y la de respuesta
-`X-SecretDrop-Read`. Desactiva la caché y los reintentos del proxy en todas
+`X-SecretDrop-Reveal`, `Origin` y `Sec-Fetch-Site` y las de respuesta
+`X-SecretDrop-Read` y `X-SecretDrop-Last`. Desactiva la caché y los reintentos del proxy en todas
 las lecturas. Excluye los valores de esas cabeceras de los registros.
 No utilices un ID real en una comprobación de disponibilidad. Usa
 `GET /api/health`. El visor anterior conserva su GET de consumo.
@@ -104,6 +104,16 @@ Dos cosas, y las dos están comprobadas en vivo contra el túnel de Cloudflare:
 ## Identidad y rotación
 
 Las sesiones firmadas duran 12 horas por defecto (máximo 24). Sí hay revocación local, pero sólo llega por aviso: si el proveedor manda un cierre de sesión por back-channel válido, esa persona queda anotada en `revocaciones.json` (25 h) y sus cookies dejan de valer. Lo que **no** hay es comprobación de permisos en cada petición: deshabilitar una cuenta en OIDC sin que llegue ese aviso no invalida una cookie ya emitida hasta que caduca. Rota `SECRETDROP_SESSION_SECRET` para invalidar todas las sesiones de golpe. Guarda los secretos OIDC fuera de la imagen y restringe la lectura del fichero `.env`.
+
+La revisión de `revocaciones.json` se ejecuta al arrancar y cada minuto.
+Si el registro se daña o desaparece durante el proceso, las sesiones que
+requieren verificarlo reciben 503. Los enlaces públicos siguen disponibles.
+Conserva el original y verifica la procedencia y la vigencia de la lista
+antes de reponerla de forma atómica. No sustituyas un fichero dudoso por
+un objeto vacío. El servicio vuelve a comprobarlo sin reiniciar. Si falta
+al arrancar, la ausencia se interpreta como instalación sin revocaciones.
+Antes de reiniciar o restaurar, comprueba si ya existía y sigue el
+[procedimiento de recuperación](#datos-copias-y-recuperación).
 
 Antes de actualizar sigue la batería de [CONTRIBUTING.md](CONTRIBUTING.md), incluida la interfaz contra la imagen final y la compatibilidad. No despliegues si falla.
 
