@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0 — 2026-12-30
+
+- With the optional Account channel, private requests require a current, individually verified session. Sign in again after upgrading an older session.
+- Checking access does not open a secret or consume a view. Public links keep their existing expiry and read limits.
+
 ## 0.9.21 — 2026-12-28
 
 - Tell recipients when a broken connection consumed the final view. Reloading or going back keeps the notice without fetching the secret again. The recipient can copy a short request for a replacement link.
