@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.0 — 2026-12-30
+## 0.9.22 — 2026-12-30
 
 - With the optional Account channel, private requests require a current, individually verified session. Sign in again after upgrading an older session.
 - Checking access does not open a secret or consume a view. Public links keep their existing expiry and read limits.
