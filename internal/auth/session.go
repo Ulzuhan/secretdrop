@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Ulzuhan/secretdrop/internal/sessioncheck"
 )
 
 const CookieName = "secretdrop_session"
@@ -114,7 +116,7 @@ func (v *Verifier) CheckAccount(token string) (*Account, error) {
 	if c.Iat != nil {
 		emitida = int64(*c.Iat)
 	}
-	if revoked, err := v.revocadaDespuesDe(c.Sub, emitida); err != nil || revoked {
+	if revoked, err := v.revocadaDespuesDe(c.Sub, emitida, sessioncheck.CookieMark(token)); err != nil || revoked {
 		return nil, err
 	}
 	return &Account{Sub: c.Sub, Email: c.Email, Name: c.Name}, nil
@@ -124,11 +126,14 @@ func (v *Verifier) archivo() string { return filepath.Join(v.storeDir, "revocaci
 
 // Si falla la lectura sólo cerramos el acceso autenticado. Nunca se consulta
 // el registro de sesiones para abrir un enlace público.
-func (v *Verifier) revocadaDespuesDe(sub string, emitida int64) (bool, error) {
+func (v *Verifier) revocadaDespuesDe(sub string, emitida int64, cookie string) (bool, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if err := v.cargarRevocaciones(); err != nil {
 		return false, err
+	}
+	if stamp, ok := v.revocadas[cookie]; ok && stamp > v.now().Add(-RevocationTTL).UnixMilli() {
+		return true, nil
 	}
 	cuando, hay := v.revocadas[sub]
 	return hay && cuando > v.now().Add(-RevocationTTL).UnixMilli() && emitida <= cuando, nil

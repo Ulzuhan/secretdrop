@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Ulzuhan/secretdrop/internal/auth"
+	"github.com/Ulzuhan/secretdrop/internal/sessioncheck"
 )
 
 const cookieOidc = "secretdrop_oidc"
@@ -129,6 +130,19 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		fallo()
 		return
 	}
+	active, err := s.SessionCheck.NewSession(r.Context(), identidad.Sub, identidad.SID)
+	if err != nil {
+		s.borrarCookie(w, cookieOidc)
+		s.paginaError(w, r, http.StatusServiceUnavailable)
+		return
+	}
+	if !active {
+		fallo()
+		return
+	}
+	if s.SessionCheck == nil {
+		identidad.SID = ""
+	}
 	token := s.verifier.Issue(*identidad)
 	account, err := s.verifier.CheckAccount(token)
 	if err != nil {
@@ -151,6 +165,13 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.borrarCookie(w, auth.CookieName)
+	if c, e := r.Cookie(auth.CookieName); e == nil && s.SessionCheck != nil {
+		a, err := s.verifier.CheckAccount(c.Value)
+		if err != nil || (a != nil && s.verifier.Revocar(sessioncheck.CookieMark(c.Value)) != nil) {
+			escribirJSON(w, 503, map[string]any{"error": "Session verification unavailable"})
+			return
+		}
+	}
 	next := "/?signed_out=1"
 	if s.oidc != nil {
 		if e, err := s.discovery.Discover(r.Context(), s.oidc); err == nil && e.EndSession != "" {

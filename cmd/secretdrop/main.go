@@ -17,6 +17,7 @@ import (
 
 	"github.com/Ulzuhan/secretdrop/internal/auth"
 	"github.com/Ulzuhan/secretdrop/internal/httpapi"
+	"github.com/Ulzuhan/secretdrop/internal/sessioncheck"
 	"github.com/Ulzuhan/secretdrop/internal/store"
 )
 
@@ -117,6 +118,11 @@ func main() {
 	servidor := httpapi.New(almacen, verificador, oidc, auth.NewDiscovery(),
 		os.Getenv("SECRETDROP_PUBLIC_HOST"))
 
+	checks, err := sessioncheck.FromEnv("SECRETDROP")
+	if err != nil || (checks != nil && oidc == nil) {
+		log.Fatal("configuración incompleta de verificación de sesiones")
+	}
+	servidor.SessionCheck = checks
 	host := os.Getenv("HOSTNAME")
 	if host == "" {
 		host = "127.0.0.1"

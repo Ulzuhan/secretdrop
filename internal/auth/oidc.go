@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/Ulzuhan/secretdrop/internal/sessioncheck"
 )
 
 type OidcConfig struct {
@@ -36,6 +38,7 @@ type Endpoints struct {
 }
 
 type Identity struct {
+	SID   string `json:"-"`
 	Sub   string
 	Email string
 	Name  string
@@ -326,7 +329,7 @@ func (d *Discovery) ExchangeCode(ctx context.Context, cfg *OidcConfig, code, ver
 	if claims.Sub == "" || claims.Email == "" {
 		return nil, errors.New("userinfo: falta sub o email")
 	}
-	return &Identity{Sub: claims.Sub, Email: strings.ToLower(claims.Email), Name: claims.Name}, nil
+	return &Identity{SID: sessioncheck.SessionID(tokens.AccessToken, claims.Sub, cfg.ClientID), Sub: claims.Sub, Email: strings.ToLower(claims.Email), Name: claims.Name}, nil
 }
 
 // SafeNext: sólo rutas internas. Sin esto, un enlace con ?next=https://otro
@@ -354,10 +357,14 @@ func SafeNext(crudo string) string {
 // sesiones: la lista dice desde cuándo dejó de valer lo de alguien.
 func (v *Verifier) Issue(id Identity) string {
 	ahora := v.now().UnixMilli()
-	carga, err := json.Marshal(map[string]any{
+	campos := map[string]any{
 		"sub": id.Sub, "email": id.Email, "name": id.Name,
 		"iat": ahora, "exp": ahora + v.ttl.Milliseconds(),
-	})
+	}
+	if id.SID != "" {
+		campos["sid"] = id.SID
+	}
+	carga, err := json.Marshal(campos)
 	if err != nil {
 		return ""
 	}
