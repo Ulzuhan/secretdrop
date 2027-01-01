@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Ulzuhan/secretdrop/internal/auth"
+	"github.com/Ulzuhan/secretdrop/internal/sessioncheck"
 	"github.com/Ulzuhan/secretdrop/internal/store"
 	"github.com/Ulzuhan/secretdrop/internal/web"
 )
@@ -34,15 +35,16 @@ const (
 )
 
 type Server struct {
-	store       *store.Store
-	verifier    *auth.Verifier
-	discovery   *auth.Discovery
-	oidc        *auth.OidcConfig
-	backchannel *auth.Backchannel
-	limiter     *limiter
-	recursos    web.Recursos
-	publicHost  string
-	now         func() time.Time
+	SessionCheck *sessioncheck.Client
+	store        *store.Store
+	verifier     *auth.Verifier
+	discovery    *auth.Discovery
+	oidc         *auth.OidcConfig
+	backchannel  *auth.Backchannel
+	limiter      *limiter
+	recursos     web.Recursos
+	publicHost   string
+	now          func() time.Time
 }
 
 func New(s *store.Store, v *auth.Verifier, oidc *auth.OidcConfig, d *auth.Discovery, publicHost string) *Server {
@@ -69,17 +71,31 @@ func escribirJSON(w http.ResponseWriter, estado int, cuerpo any) {
 	_ = json.NewEncoder(w).Encode(cuerpo)
 }
 
-func (s *Server) cuenta(r *http.Request) *auth.Account {
+func (s *Server) cuenta(r *http.Request) (*auth.Account, error) {
 	c, err := r.Cookie(auth.CookieName)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	return s.verifier.Account(c.Value)
+	a, err := s.verifier.CheckAccount(c.Value)
+	if err != nil || a == nil {
+		return nil, err
+	}
+	active, err := s.SessionCheck.CheckCookie(r.Context(), a.Sub, c.Value)
+	if err != nil || !active {
+		return nil, err
+	}
+	return a, nil
 }
 
 // exigirCuenta devuelve nil y responde 401 si no hay sesión.
 func (s *Server) exigirCuenta(w http.ResponseWriter, r *http.Request) *auth.Account {
-	cuenta := s.cuenta(r)
+	cuenta, err := s.cuenta(r)
+	if err != nil {
+		// El panel descarta los alias de una sesión perdida al recibir 401.
+		w.Header().Set("Retry-After", "2")
+		escribirJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "Session verification unavailable"})
+		return nil
+	}
 	if cuenta == nil || !s.samePanel(r) {
 		escribirJSON(w, http.StatusUnauthorized, map[string]any{"error": "Sign in to use this"})
 		return nil
@@ -258,7 +274,16 @@ func (s *Server) portada(w http.ResponseWriter, r *http.Request) {
 		s.paginaError(w, r, http.StatusNotFound)
 		return
 	}
-	cuenta := s.cuenta(r)
+	cuenta, err := s.cuenta(r)
+	if err != nil {
+		if errors.Is(err, sessioncheck.ErrUnavailable) {
+			sessioncheck.RetryPage(w, r, "SecretDrop")
+		} else {
+			// Una incidencia en el registro local conserva su página de error.
+			s.paginaError(w, r, http.StatusServiceUnavailable)
+		}
+		return
+	}
 	if r.URL.Query().Get("sso") == "1" {
 		if cuenta != nil {
 			http.Redirect(w, r, "/", http.StatusFound)
@@ -679,6 +704,10 @@ func (s *Server) consumir(w http.ResponseWriter, r *http.Request) {
 	meta, err := s.store.ConsumeOnce(id, attempt)
 	switch {
 	case errors.Is(err, store.ErrReplay):
+		// Sólo se informa al mismo intento, sin reenviar el contenido.
+		if errors.Is(err, store.ErrFinalReplay) {
+			w.Header().Set("X-SecretDrop-Last", "1")
+		}
 		w.Header().Set("X-SecretDrop-Read", "counted")
 		escribirJSON(w, http.StatusConflict, map[string]any{"error": "Read already counted"})
 	case errors.Is(err, store.ErrNotFound):
@@ -690,7 +719,10 @@ func (s *Server) consumir(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		escribirJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "Secret could not be consumed safely"})
 	default:
-		// La lectura ya está confirmada aunque el cuerpo se interrumpa.
+		// La última lectura debe poder identificarse aunque se corte el cuerpo.
+		if meta.Burned && attempt != "" {
+			w.Header().Set("X-SecretDrop-Last", "1")
+		}
 		w.Header().Set("X-SecretDrop-Read", "counted")
 		escribirJSON(w, http.StatusOK, map[string]any{
 			"id": meta.ID, "ciphertext": meta.Ciphertext, "iv": meta.IV,

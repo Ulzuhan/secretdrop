@@ -91,11 +91,11 @@ export async function listSecrets(signal: AbortSignal): Promise<{ items: SecretS
   });
   if (!res.ok) throw await errorOf(res, "Could not load your secrets");
   const data = await res.json();
-  if (!Array.isArray(data?.secrets) || !Number.isSafeInteger(data?.now) || data.now <= 0)
+  if (!Array.isArray(data?.secrets) || !Number.isSafeInteger(data?.now) || data.now <= 0 || data.now > 8.64e15)
     throw new Error("Invalid secret list");
   const items: SecretSummary[] = data.secrets.map(readSummary);
   if (new Set(items.map((s) => s.id)).size !== items.length) throw new Error("Duplicated link summary");
-  syncServerClock(res.headers.get("date"));
+  syncServerClock(data.now);
   return { items, now: data.now };
 }
 
@@ -182,9 +182,11 @@ export async function createSecret(
   return data;
 }
 
+export type Interrupted = "lost" | "lastLost" | "error";
+
 export type Fetched =
   | { kind: "ok"; data: SecretPayload }
-  | { kind: "burned" | "expired" | "missing" | "lost" | "limited" | "error" };
+  | { kind: "burned" | "expired" | "missing" | "limited" | Interrupted };
 
 function complete(data: SecretPayload | null, id: string): data is SecretPayload {
   return data !== null && data.id === id &&
@@ -198,7 +200,11 @@ function complete(data: SecretPayload | null, id: string): data is SecretPayload
 
 // Una pulsación, una operación no idempotente. No reintentar ni recurrir al
 // GET antiguo: el servidor puede haber descontado ya la última lectura.
-export async function fetchSecret(id: string, signal: AbortSignal): Promise<Fetched> {
+export async function fetchSecret(
+  id: string,
+  signal: AbortSignal,
+  onCounted?: (failure: "lastLost" | "lost") => void,
+): Promise<Fetched> {
   const res = await fetch(`/api/secrets/${encodeURIComponent(id)}/reveal`, {
     method: "POST",
     signal,
@@ -210,12 +216,17 @@ export async function fetchSecret(id: string, signal: AbortSignal): Promise<Fetc
     headers: { accept: "application/json", "X-SecretDrop-Reveal": generateReadAttempt() },
   });
   const read = res.headers.get("X-SecretDrop-Read");
-  if (res.status === 409 && read === "counted") return { kind: "lost" };
+  // Una cabecera de un intermediario (por ejemplo, un 502) no confirma nada.
+  // Avisar antes de leer el cuerpo, que podría cortarse o quedar suspendido.
+  const counted = read === "counted" && (res.status === 200 || res.status === 409);
+  const failure = res.headers.get("X-SecretDrop-Last") === "1" ? "lastLost" : "lost";
+  if (counted) onCounted?.(failure);
+  if (res.status === 409 && counted) return { kind: failure };
   if (res.status === 429 && read === "not-counted") return { kind: "limited" };
   if (res.status === 200) {
     const data = await res.json().catch(() => null);
     if (complete(data, id)) return { kind: "ok", data };
-    return { kind: read === "counted" ? "lost" : "error" };
+    return { kind: counted ? failure : "error" };
   }
   if (res.status === 404 || res.status === 410) {
     const err = await errorOf(res, "");

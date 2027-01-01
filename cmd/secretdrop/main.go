@@ -17,6 +17,7 @@ import (
 
 	"github.com/Ulzuhan/secretdrop/internal/auth"
 	"github.com/Ulzuhan/secretdrop/internal/httpapi"
+	"github.com/Ulzuhan/secretdrop/internal/sessioncheck"
 	"github.com/Ulzuhan/secretdrop/internal/store"
 )
 
@@ -102,6 +103,12 @@ func main() {
 	}
 
 	verificador := auth.NewVerifier(secreto, ttl, dir)
+	revisarRevocaciones := func() {
+		if err := verificador.PruneRevocations(); err != nil {
+			log.Print("revisión de revocaciones incompleta, se reintentará")
+		}
+	}
+	revisarRevocaciones()
 	// Sin configuración de identidad la aplicación arranca igual: leer un
 	// secreto por su enlace nunca ha pedido cuenta. Lo que no habrá es entrada.
 	oidc := auth.OidcFromEnv()
@@ -111,6 +118,11 @@ func main() {
 	servidor := httpapi.New(almacen, verificador, oidc, auth.NewDiscovery(),
 		os.Getenv("SECRETDROP_PUBLIC_HOST"))
 
+	checks, err := sessioncheck.FromEnv("SECRETDROP")
+	if err != nil || (checks != nil && oidc == nil) {
+		log.Fatal("configuración incompleta de verificación de sesiones")
+	}
+	servidor.SessionCheck = checks
 	host := os.Getenv("HOSTNAME")
 	if host == "" {
 		host = "127.0.0.1"
@@ -145,6 +157,7 @@ func main() {
 	go func() {
 		defer close(limpiezaTerminada)
 		almacen.RunCleanup(ctx, func(stats store.CleanupStats) {
+			revisarRevocaciones()
 			if stats.Failed > 0 {
 				log.Printf("limpieza incompleta: %d errores, se reintentará", stats.Failed)
 			}

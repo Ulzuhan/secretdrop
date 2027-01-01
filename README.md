@@ -38,8 +38,14 @@ A recipient can copy each credential separately, expand a message or wrap
 lines of code. Passwords and credentials hide after 30 seconds by default.
 Messages and code start with the timer off. All four formats hide when the tab
 becomes hidden. Redisplaying the open content costs no extra view. Closing
-the final view removes the current display permanently. The read was already
-spent when the server delivered it.
+the final view removes the current display permanently. The server counts
+the read before it sends the response, so a network failure can cost a view.
+
+If delivery stops, the viewer never retries automatically. It distinguishes
+a confirmed read from an unknown outcome. When it knows the last view was
+used, **Copy request** copies a short request for a new link. The request
+contains no message, address or key. Reloading the tab or going back keeps
+the notice without requesting another view.
 
 ## My secrets
 
@@ -140,7 +146,7 @@ can be cut off mid-response after the secret has already been spent.
 - New reads stop at the expiry timestamp. A sweep runs before startup completes and every minute while the process is running. An expired message can also be removed on access, by authenticated cleanup or when reclaiming quota. Failed deletions are retried.
 - A spent or manually revoked link retains its usage record for seven days after closure, until cleanup. This record contains no ciphertext or IV. Expiry alone creates no such record.
 - The original `GET /api/secrets` lists live links only. The dashboard also shows the account's retained closure records. Neither list contains ciphertext, another account's identifiers or link keys. The index is rebuilt before serving requests.
-- OIDC back-channel logout persists revocations. Removing a provider permission without a valid notification does not immediately invalidate an issued cookie; its expiry remains the fallback bound.
+- OIDC back-channel logout persists session revocations for 25 hours. Startup and the minute sweep remove obsolete entries. If the registry is invalid, authenticated operations pause until it is repaired. Public links still work. Removing a provider permission without a valid notification does not immediately invalidate an issued cookie; its expiry remains the fallback bound.
 - A restart does not truncate a delivery: the server drains in-flight requests before exiting, provided the runtime allows the stop budget above.
 - Exclude messages from backups and pre-deployment snapshots. The only eligible store file is `revocaciones.json`, which contains session revocations. Keep the current store when rolling back code. If the volume is lost, active links are lost too. Follow the [recovery procedure](DEPLOYMENT.md#datos-copias-y-recuperación) before accepting new traffic.
 
@@ -162,3 +168,15 @@ Browser tests also run against the final container in CI. Fixtures use temporary
 ## License
 
 [MIT](LICENSE).
+
+## Optional checks with KaiCorp Account
+
+Set `SECRETDROP_ACCOUNT_SESSION_SOCKET` to the absolute path of this
+tool's private `check.sock`. Configure OIDC with the registered client UUID
+and mount only the `secretdrop` channel directory read-only. Leave this
+variable unset on standalone installations.
+
+The first activation requires signing in again with Account. Subsequent
+private requests check the exact provider session. If Account is temporarily
+unavailable, retry later. Revocation does not erase previously downloaded
+data or cancel work already authorized.

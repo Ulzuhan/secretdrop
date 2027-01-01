@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -73,4 +75,58 @@ func TestExplicitRevealAndLegacyLink(t *testing.T) {
 		t.Fatal("legacy client must observe the same counter")
 	}
 	creationResponse(t, h, reveal(), 410)
+}
+
+func TestReceiptIsBoundToTheFinalAttempt(t *testing.T) {
+	s := creationServer(t, t.TempDir())
+	h := s.Handler()
+	cookie := s.verifier.Issue(auth.Identity{Sub: "owner", Email: "demo@example.invalid"})
+	permit := permissionFor(t, h, cookie)
+	path := "/api/secrets/" + permit.ID
+	creationResponse(t, h, createRequest("PUT", path, cookie, permit.Ticket, exampleCreation), 200)
+	one, two := "AAAAAAAAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBBBBBBBA"
+	for _, step := range []struct {
+		attempt string
+		code    int
+		last    string
+	}{{one, 200, ""}, {one, 409, ""}, {two, 200, "1"}, {two, 409, "1"}, {one, 410, ""}} {
+		req := createRequest("POST", path+"/reveal", "", "", "")
+		req.Header.Set("X-SecretDrop-Reveal", step.attempt)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != step.code || rec.Header().Get("X-SecretDrop-Last") != step.last || rec.Header().Get("Cache-Control") != "no-store" {
+			t.Fatalf("wrong receipt on %d, expected %d", rec.Code, step.code)
+		}
+		if step.code != 200 && strings.Contains(rec.Body.String(), "ciphertext") {
+			t.Fatal("duplicate response exposed a payload")
+		}
+	}
+}
+
+func TestUnreadableRecordIsNotMissingAndKeepsTheOriginal(t *testing.T) {
+	dir := t.TempDir()
+	s := creationServer(t, dir)
+	h := s.Handler()
+	id := "Corrupt00001"
+	folder := filepath.Join(dir, id)
+	if err := os.Mkdir(folder, 0700); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(folder, "meta.json")
+	broken := []byte(`{"ciphertext":"synthetic`)
+	if err := os.WriteFile(file, broken, 0600); err != nil {
+		t.Fatal(err)
+	}
+	req := createRequest("POST", "/api/secrets/"+id+"/reveal", "", "", "")
+	req.Header.Set("X-SecretDrop-Reveal", "AAAAAAAAAAAAAAAAAAAAAA")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("X-SecretDrop-Read") != "" ||
+		rec.Header().Get("X-SecretDrop-Last") != "" || rec.Header().Get("Cache-Control") != "no-store" ||
+		strings.Contains(rec.Body.String(), "synthetic") {
+		t.Fatalf("incorrect response for an unreadable record: %d", rec.Code)
+	}
+	if got, err := os.ReadFile(file); err != nil || string(got) != string(broken) {
+		t.Fatal("modified unreadable record")
+	}
 }

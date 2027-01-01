@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -106,4 +108,58 @@ func TestPanelOwnershipNoReadAndRevoke(t *testing.T) {
 		t.Fatal("legacy list should still only show active items")
 	}
 	check("revoked", 1)
+}
+
+func TestPanelTemporarilyUnavailablePreservesSessionAndPublicLinks(t *testing.T) {
+	dir := t.TempDir()
+	s := creationServer(t, dir)
+	h := s.Handler()
+	a := s.verifier.Issue(auth.Identity{Sub: "a", Email: "test@demo.invalid"})
+	p := permissionFor(t, h, a)
+	path := "/api/secrets/" + p.ID
+	list := "/api/account/secrets"
+	creationResponse(t, h, createRequest("PUT", path, a, p.Ticket, exampleCreation), 200)
+	request := func(method, path string) *http.Request {
+		r := createRequest(method, path, a, "", "")
+		r.Header.Set(panelHeader, s.verifier.PanelID(a))
+		return r
+	}
+	creationResponse(t, h, request("GET", list), 200)
+	file := filepath.Join(dir, "revocaciones.json")
+	bad := []byte(`{"a":1,"a":2}`)
+	if err := os.WriteFile(file, bad, 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range []*http.Request{
+		request("GET", list), request("POST", list+"/"+p.ID+"/revoke"), request("POST", "/api/creation-tickets"),
+		request("GET", "/?lang=es"), request("GET", "/?sso=1"), request("GET", "/api/auth/login"),
+	} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != 503 || w.Header().Get("Cache-Control") != "no-store" || w.Header().Get("Location") != "" ||
+			strings.Contains(w.Body.String(), p.ID) || strings.Contains(w.Body.String(), "demo.invalid") ||
+			strings.Contains(w.Header().Get("Set-Cookie"), auth.CookieName) {
+			t.Fatalf("unavailable account %s: %d", r.URL.Path, w.Code)
+		}
+	}
+	creationResponse(t, h, createRequest("GET", list, "", "", ""), 401)
+	creationResponse(t, h, request("GET", "/v/"+p.ID), 200)
+	r := createRequest("POST", path+"/reveal", "", "", "")
+	r.Header.Set("X-SecretDrop-Reveal", "AAAAAAAAAAAAAAAAAAAAAA")
+	r.Header.Set("Sec-Fetch-Site", "same-origin")
+	r.Header.Set("Sec-Fetch-Dest", "empty")
+	creationResponse(t, h, r, 200)
+	if b, err := os.ReadFile(file); err != nil || string(b) != string(bad) {
+		t.Fatal("corrupt file was replaced")
+	}
+	if err := os.WriteFile(file, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if body := creationResponse(t, h, request("GET", list), 200); !strings.Contains(body, `"viewCount":1`) {
+		t.Fatal("unexpected read count")
+	}
+	if err := s.verifier.Revocar("a"); err != nil {
+		t.Fatal(err)
+	}
+	creationResponse(t, h, request("GET", list), 401)
 }

@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"hash/maphash"
 	"os"
 	"path/filepath"
@@ -53,13 +54,14 @@ func ValidID(id string) bool { return idValido.MatchString(id) }
 // Razones de un consumo fallido, con los mismos nombres que en Node para que la
 // tabla de estados HTTP se lea igual en los dos sitios.
 var (
-	ErrNotFound = errors.New("not_found")
-	ErrExpired  = errors.New("expired")
-	ErrBurned   = errors.New("burned")
-	ErrReplay   = errors.New("read_already_counted")
-	ErrStorage  = errors.New("storage_error")
-	ErrQuota    = errors.New("quota")
-	ErrConflict = errors.New("creation_conflict")
+	ErrNotFound    = errors.New("not_found")
+	ErrExpired     = errors.New("expired")
+	ErrBurned      = errors.New("burned")
+	ErrReplay      = errors.New("read_already_counted")
+	ErrFinalReplay = fmt.Errorf("%w: final", ErrReplay)
+	ErrStorage     = errors.New("storage_error")
+	ErrQuota       = errors.New("quota")
+	ErrConflict    = errors.New("creation_conflict")
 )
 
 type Store struct {
@@ -218,21 +220,29 @@ func (s *Store) ConsumeOnce(id, attempt string) (Meta, error) {
 	defer lock.Unlock()
 
 	meta, err := s.load(id)
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) {
 		return Meta{}, ErrNotFound
+	}
+	if err != nil {
+		return Meta{}, ErrStorage
 	}
 	ahora := s.now().UnixMilli()
 	if meta.due(ahora) {
 		_ = s.borrar(id) // si falla, el barrido volverá a intentarlo
-		if !meta.Burned {
-			return Meta{}, ErrExpired
+		if meta.Burned {
+			// La marca y la huella final también caducan al cerrar su plazo.
+			return Meta{}, ErrNotFound
 		}
+		return Meta{}, ErrExpired
 	}
 	var proof string
 	if attempt != "" {
 		digest := sha256.Sum256([]byte(id + ":" + attempt))
 		proof = base64.RawURLEncoding.EncodeToString(digest[:16])
 		if slices.Contains(meta.ReadProofs[:], proof) {
+			if meta.Burned {
+				return Meta{}, ErrFinalReplay
+			}
 			return Meta{}, ErrReplay
 		}
 	}

@@ -55,6 +55,35 @@ describe("explicit reveal", () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    [200, "counted", "1", "lastLost"],
+    [409, "counted", "1", "lastLost"],
+    [409, "counted", "", "lost"],
+    [502, "counted", "1", "error"],
+    [200, "", "1", "error"],
+    [200, "counted", "0", "lost"],
+  ] as const)("uses final receipts only on confirmed responses %i %s %s", async (status, marker, last, kind) => {
+    const counted = vi.fn();
+    const request = vi.fn(async () => new Response("{", {
+      status, headers: { "X-SecretDrop-Read": marker, "X-SecretDrop-Last": last },
+    }));
+    vi.stubGlobal("fetch", request);
+    expect(await fetchSecret(id, new AbortController().signal, counted)).toEqual({kind});
+    expect(request).toHaveBeenCalledTimes(1);
+    if (kind === "error") expect(counted).not.toHaveBeenCalled();
+    else expect(counted).toHaveBeenCalledWith(kind);
+  });
+
+  it("records a confirmed final read before an interrupted body settles", async () => {
+    const source = new ReadableStream<Uint8Array>({ start(controller) { controller.error(new Error("interrupted")); } });
+    const receipt = vi.fn();
+    vi.stubGlobal("fetch", async () => new Response(source, {
+      headers: { "X-SecretDrop-Read": "counted", "X-SecretDrop-Last": "1" },
+    }));
+    expect(await fetchSecret(id, new AbortController().signal, receipt)).toEqual({kind:"lastLost"});
+    expect(receipt).toHaveBeenCalledWith("lastLost");
+  });
+
   it("never retries after a transport failure", async () => {
     const request = vi.fn().mockRejectedValue(new TypeError("connection interrupted"));
     vi.stubGlobal("fetch",request);

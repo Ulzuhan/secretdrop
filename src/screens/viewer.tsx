@@ -4,7 +4,8 @@ import { Retention } from "../components/retention";
 import { Reading, type ReadInfo } from "../delivery/reading";
 import { decodeContent, type Content } from "../delivery/content";
 import { useI18n } from "../lib/i18n";
-import { fetchSecret } from "../lib/api";
+import { fetchSecret, type Interrupted } from "../lib/api";
+import { copyText } from "../lib/clipboard";
 import { decryptSecret, validKey } from "../lib/crypto";
 import { routeParams } from "../lib/navigation";
 import { LockArt } from "../ui/lock-art";
@@ -23,6 +24,7 @@ type State =
   | { kind: "limited" }
   | { kind: "blocked" }
   | { kind: "lost" }
+  | { kind: "lastLost" }
   | { kind: "error" };
 
 const online = () => navigator.onLine !== false;
@@ -38,8 +40,21 @@ function watchNetwork(update: () => void) {
 
 function initial(): State {
   if (!routeParams().id) return { kind: "missing" };
-  if (!location.hash && history.state?.secretClosed === true) return { kind: "closed" };
+  if (!location.hash && history.state?.secretClosed === true) {
+    const delivery = history.state.delivery;
+    if (delivery === "lost" || delivery === "lastLost" || delivery === "error") {
+      return { kind: delivery };
+    }
+    return { kind: "closed" };
+  }
   return { kind: validKey(location.hash.slice(1)) ? "sealed" : "nokey" };
+}
+
+// Sólo se conserva un aviso en esta entrada de historial. No incluye la clave,
+// el mensaje, el intento, el identificador ni el número de lecturas.
+function markClosed(delivery?: Interrupted) {
+  const marker = delivery ? { secretClosed: true, delivery } : { secretClosed: true };
+  history.replaceState(marker, "", location.pathname + location.search);
 }
 
 export function Viewer({ hosted }: { hosted: boolean }) {
@@ -78,10 +93,9 @@ export function Viewer({ hosted }: { hosted: boolean }) {
       setState(initial());
       return;
     }
-    // La entrada de historial sólo recuerda que el visor se cerró. La URL se
-    // limpia antes de la petición, también si se navega durante la entrega.
+    // Si la pestaña se cierra en plena petición, se desconoce si se contó.
     try {
-      history.replaceState({ secretClosed: true }, "", location.pathname + location.search);
+      markClosed("error");
     } catch {
       setState({ kind: "blocked" });
       return;
@@ -89,20 +103,46 @@ export function Viewer({ hosted }: { hosted: boolean }) {
     const request = new AbortController();
     pending.current = request;
     setState({ kind: "loading" });
-    // Cubre también una respuesta que se atasca a mitad del cuerpo.
+    let interrupted: Interrupted = "error";
+    function remember(delivery?: Interrupted) {
+      if (pending.current !== request) return;
+      try {
+        markClosed(delivery);
+      } catch {
+        // La clave ya se retiró. Si se bloquea el historial, conservar el aviso prudente.
+      }
+    }
+    // Los temporizadores de una pestaña móvil pueden congelarse en segundo plano.
+    const deadline = Date.now() + 20_000;
     const timeout = window.setTimeout(() => request.abort(), 20_000);
+    const resume = () => {
+      if (!document.hidden && Date.now() >= deadline) request.abort();
+    };
+    document.addEventListener("visibilitychange", resume);
     try {
-      const fetched = await fetchSecret(id, request.signal);
+      const fetched = await fetchSecret(id, request.signal, (failure) => {
+        interrupted = failure;
+        remember(failure);
+      });
       window.clearTimeout(timeout);
+      document.removeEventListener("visibilitychange", resume);
       if (pending.current !== request) return;
       if (fetched.kind !== "ok") {
+        if (fetched.kind !== "lost" && fetched.kind !== "lastLost" && fetched.kind !== "error") remember();
         setState({ kind: fetched.kind });
+        return;
+      }
+      if (request.signal.aborted || Date.now() >= deadline) {
+        const kind = fetched.data.burned ? "lastLost" : "lost";
+        remember(kind);
+        setState({ kind });
         return;
       }
       const { ciphertext, iv, expiresAt, maxViews, viewCount, burned } = fetched.data;
       try {
         const plaintext = await decryptSecret(ciphertext, iv, key);
         if (pending.current === request) {
+          remember();
           setState({
             kind: "decrypted",
             data: { expiresAt, maxViews, viewCount, burned },
@@ -110,11 +150,15 @@ export function Viewer({ hosted }: { hosted: boolean }) {
           });
         }
       } catch {
-        if (pending.current === request) setState({ kind: "corrupt" });
+        if (pending.current === request) {
+          remember();
+          setState({ kind: "corrupt" });
+        }
       }
     } catch {
-      if (pending.current === request) setState({ kind: "error" });
+      if (pending.current === request) setState({ kind: interrupted });
     } finally {
+      document.removeEventListener("visibilitychange", resume);
       window.clearTimeout(timeout);
       if (pending.current === request) pending.current = null;
     }
@@ -171,11 +215,30 @@ const symbols = {
   limited: "timer",
   blocked: "key",
   lost: "alert",
+  lastLost: "lock",
   error: "wifi",
 } as const satisfies Record<Exclude<State["kind"], "decrypted" | "sealed">, IconName>;
 
-function Screen({ state }: { state: Exclude<State, { kind: "sealed" | "decrypted" }> }) {
+function RequestLink() {
   const { t } = useI18n();
+  const [result, setResult] = useState<"idle" | "ok" | "manual">("idle");
+  const message = t("requestText");
+  return (
+    <div className="request-link">
+      <p>{message}</p>
+      <button type="button" className="btn primary" onClick={async () => {
+        setResult(await copyText(message) ? "ok" : "manual");
+      }}>
+        <Icon name={result === "ok" ? "check" : "copy"} size={18} />
+        <span role="status">{t(result === "ok" ? "requestCopied" : "copyRequest")}</span>
+      </button>
+      {result === "manual" && <p role="status">{t("select")}</p>}
+    </div>
+  );
+}
+
+function Screen({ state }: { state: Exclude<State, { kind: "sealed" | "decrypted" }> }) {
+  const { t, lang } = useI18n();
   const kind = state.kind;
   const heading = useRef<HTMLHeadingElement>(null);
   const [waiting, setWaiting] = useState(false);
@@ -196,6 +259,7 @@ function Screen({ state }: { state: Exclude<State, { kind: "sealed" | "decrypted
       ) : (
         <>
           <p id="read-result">{t(`${kind}Desc`)}</p>
+          {kind === "lastLost" && <RequestLink key={lang} />}
           <a href="/" className="btn">
             <Icon name="home" />
             {t("home")}
