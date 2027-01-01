@@ -1,6 +1,6 @@
 # Build React with Node; ship only the Go binary and its embedded assets.
 
-FROM node:26-alpine AS assets
+FROM node:26-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS assets
 WORKDIR /app
 # Browser binaries are installed only for tests, never for the image build.
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
