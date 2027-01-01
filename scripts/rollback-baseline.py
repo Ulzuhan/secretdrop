@@ -30,8 +30,14 @@ class Refused(RuntimeError):
 
 
 def baseline(path=CONFIG):
-    if path == CONFIG and not path.exists():
-        return resolve()
+    data = resolve() if path == CONFIG and not path.exists() else reviewed(path)
+    # Earlier releases cannot check a browser session with Account.
+    if version(data["version"]) < version("0.9.22"):
+        raise Refused("Account session checks require rollback to 0.9.22 or later")
+    return data
+
+
+def reviewed(path):
     data = json.loads(path.read_text())
     if (set(data) != {"version", "digest", "source", "run", "attempt", "store_contract"}
             or not re.fullmatch(r"0\.9\.\d+", data.get("version", ""))

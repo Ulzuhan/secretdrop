@@ -34,6 +34,22 @@ class BaselineTests(unittest.TestCase):
                 with self.subTest(key=key), self.assertRaises(baseline.Refused):
                     baseline.baseline(path)
 
+    def test_session_floor_for_automatic_and_reviewed_returns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "reviewed.json"
+            for tag in ("0.9.21", "0.9.22", "0.9.23"):
+                data = dict(self.data, version=tag)
+                path.write_text(json.dumps(data))
+                with patch.object(baseline, "resolve", return_value=data), \
+                     patch.object(baseline, "CONFIG", Path(tmp) / "missing.json"):
+                    for source in (baseline.CONFIG, path):
+                        with self.subTest(tag=tag, source=source):
+                            if tag == "0.9.21":
+                                with self.assertRaisesRegex(baseline.Refused, "Account session"):
+                                    baseline.baseline(source)
+                            else:
+                                self.assertEqual(baseline.baseline(source), data)
+
     def test_exact_run_is_bound_to_the_verified_certificate_and_subject(self):
         with patch.object(baseline, "command", side_effect=[self.record, self.verified]) as command:
             baseline.verify(self.data)
@@ -112,7 +128,7 @@ class ResolveTests(unittest.TestCase):
     def test_reviewed_pin_overrides_the_resolution(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "rollback.json"
-            pinned = {"version": "0.9.2", "digest": "sha256:" + "b" * 64, "source": "3" * 40, "run": 1,
+            pinned = {"version": "0.9.22", "digest": "sha256:" + "b" * 64, "source": "3" * 40, "run": 1,
                       "attempt": 1, "store_contract": "secretdrop-meta-v1"}
             path.write_text(json.dumps(pinned))
             with patch.object(baseline, "resolve") as resolve:
