@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.23 — 2027-01-01
+
+- Require a rollback release with Account session checks (0.9.22 or later) for both automatic selection and reviewed pins.
+- Test reconnecting after Account restarts with one revoked device and one active device.
+
 ## 0.9.22 — 2026-12-30
 
 - With the optional Account channel, private requests require a current, individually verified session. Sign in again after upgrading an older session.
